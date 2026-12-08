@@ -12,6 +12,8 @@
 
 #define CLASS_OBJECT FString(TEXT("Object"))
 
+#define CLASS_VOID FString(TEXT("Void"))
+
 #define CLASS_BOOLEAN FString(TEXT("Boolean"))
 
 #define CLASS_SBYTE FString(TEXT("SByte"))

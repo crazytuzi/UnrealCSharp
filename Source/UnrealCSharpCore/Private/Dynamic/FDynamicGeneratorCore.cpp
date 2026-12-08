@@ -730,6 +730,7 @@ void FDynamicGeneratorCore::SetFlags(UFunction* InFunction, FReflection* InRefle
 	{
 		FunctionExportFlags |= static_cast<uint32>(EDynamicFunctionExportFlags::FUNCEXPORT_CustomThunk);
 	}
+#endif
 
 	if (InReflection->HasAttribute(FReflectionRegistry::Get().GetBlueprintCallableAttributeClass()))
 	{
@@ -774,7 +775,6 @@ void FDynamicGeneratorCore::SetFlags(UFunction* InFunction, FReflection* InRefle
 	{
 		InFunction->FunctionFlags |= FUNC_BlueprintCosmetic;
 	}
-#endif
 
 	if (InReflection->HasAttribute(FReflectionRegistry::Get().GetWithValidationAttributeClass()))
 	{

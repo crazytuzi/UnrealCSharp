@@ -10,6 +10,8 @@ FUnrealCSharpCoreModuleDelegates::FOnBeginGenerator FUnrealCSharpCoreModuleDeleg
 
 FUnrealCSharpCoreModuleDelegates::FOnEndGenerator FUnrealCSharpCoreModuleDelegates::OnEndGenerator;
 
+FUnrealCSharpCoreModuleDelegates::FOnEndDynamicGenerator FUnrealCSharpCoreModuleDelegates::OnEndDynamicGenerator;
+
 #if WITH_EDITOR
 FUnrealCSharpCoreModuleDelegates::FOnDynamicClassUpdated FUnrealCSharpCoreModuleDelegates::OnDynamicClassUpdated;
 

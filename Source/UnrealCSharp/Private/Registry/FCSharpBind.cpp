@@ -392,11 +392,11 @@ bool FCSharpBind::BindImplementation(FClassDescriptor* InClassDescriptor, UClass
 		FCSharpEnvironment::GetEnvironment().AddFunctionHash<FCSharpFunctionDescriptor>(
 			FunctionHash, InClassDescriptor, OriginalFunction,
 #if WITH_OVERRIDE_BLUEPRINT_NATIVE_EVENT
-			FCSharpFunctionRegister(OriginalFunction, OverrideFunction,
-			                        OriginalFunctionFlags, OriginalNativeFunc, OwnerClassInfo));
+			MakeShared<FCSharpFunctionRegister>(OriginalFunction, OverrideFunction,
+			                                    OriginalFunctionFlags, OriginalNativeFunc, OwnerClassInfo));
 #else
-		FCSharpFunctionRegister(OriginalFunction, OverrideFunction,
-		                        OriginalFunctionFlags, OriginalNativeFunc));
+			MakeShared<FCSharpFunctionRegister>(OriginalFunction, OverrideFunction,
+			                                    OriginalFunctionFlags, OriginalNativeFunc));
 #endif
 
 		if (FUnrealCSharpFunctionLibrary::EnableCallOverrideFunction())
@@ -443,9 +443,9 @@ bool FCSharpBind::BindImplementation(FClassDescriptor* InClassDescriptor, UClass
 		FCSharpEnvironment::GetEnvironment().AddFunctionHash<FCSharpFunctionDescriptor>(
 			FunctionHash, InClassDescriptor, NewFunction,
 #if WITH_OVERRIDE_BLUEPRINT_NATIVE_EVENT
-			FCSharpFunctionRegister(NewFunction, OriginalFunction, FUNC_None, nullptr, OwnerClassInfo));
+			MakeShared<FCSharpFunctionRegister>(NewFunction, OriginalFunction, FUNC_None, nullptr, OwnerClassInfo));
 #else
-		FCSharpFunctionRegister(NewFunction, OriginalFunction, FUNC_None, nullptr));
+			MakeShared<FCSharpFunctionRegister>(NewFunction, OriginalFunction, FUNC_None, nullptr));
 #endif
 	}
 

@@ -20,9 +20,14 @@ public:
 	void OnUnrealCSharpCoreModuleInActive();
 
 private:
+	void OnPostEngineInit();
+
+private:
 	FDelegateHandle OnUnrealCSharpCoreModuleActiveDelegateHandle;
 
 	FDelegateHandle OnUnrealCSharpCoreModuleInActiveDelegateHandle;
+
+	FDelegateHandle OnPostEngineInitDelegateHandle;
 
 	FUObjectListener UObjectListener;
 };

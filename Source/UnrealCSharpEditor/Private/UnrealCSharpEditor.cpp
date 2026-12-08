@@ -1,12 +1,12 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "UnrealCSharpEditor.h"
-#include "Engine/Engine.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "ToolMenus.h"
 #include "Internationalization/Culture.h"
 #include "Settings/ProjectPackagingSettings.h"
 #include "Misc/ScopedSlowTask.h"
+#include "Misc/Build.h"
 #include "IContentBrowserDataModule.h"
 #include "Interfaces/ITargetPlatform.h"
 #include "Interfaces/ITargetPlatformManagerModule.h"
@@ -32,17 +32,27 @@
 #include "ToolBar/UnrealCSharpBlueprintToolBar.h"
 #include "DetailCustomization/GameContentDirectoryPathCustomization.h"
 #include "DetailCustomization/ProjectDirectoryPathCustomization.h"
+#include "Containers/Ticker.h"
 #include "Setting/UnrealCSharpEditorSetting.h"
 #include "Setting/UnrealCSharpSetting.h"
 #include "Common/FScriptDomainTypeScope.h"
 #include "Commandlet/GeneratorScriptCodeCommandlet.h"
+#include "Mixin/FCSharpMixinEditorListener.h"
 #include "UEVersion.h"
 
 #define LOCTEXT_NAMESPACE "FUnrealCSharpEditorModule"
 
+#if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
+TUniquePtr<TConsoleVariableScope<int32>> FUnrealCSharpEditorModule::SingleThreadedReferenceCollectionScope;
+#endif
+
 void FUnrealCSharpEditorModule::StartupModule()
 {
 	// This code will execute after your module is loaded into memory; the exact timing is specified in the .uplugin file per-module
+
+#if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
+	ApplySingleThreadedReferenceCollection();
+#endif
 
 	UUnrealCSharpEditorSetting::RegisterSettings();
 
@@ -58,18 +68,6 @@ void FUnrealCSharpEditorModule::StartupModule()
 		if (FUnrealCSharpFunctionLibrary::IsScriptPublishOutdated())
 		{
 			(void)FCSharpCompiler::Get().SyncCompile();
-		}
-	}
-
-	if (!UGeneratorScriptCodeCommandlet::IsRunningGeneratorScriptCodeCommandlet())
-	{
-		if (GEngine != nullptr)
-		{
-			FDynamicGenerator::Generator();
-		}
-		else
-		{
-			bPendingDynamicGenerator = true;
 		}
 	}
 
@@ -203,12 +201,29 @@ void FUnrealCSharpEditorModule::StartupModule()
 			}
 		}
 	}
+
+	OnEnginePreExitDelegateHandle = FCoreDelegates::OnEnginePreExit.AddRaw(
+		this, &FUnrealCSharpEditorModule::OnEnginePreExit);
+
+	if (!IsRunningCommandlet())
+	{
+		MixinEditorListener = MakeUnique<FCSharpMixinEditorListener>();
+	}
 }
 
 void FUnrealCSharpEditorModule::ShutdownModule()
 {
 	// This function may be called during shutdown to clean up your module.  For modules that support dynamic reloading,
 	// we call this function before unloading the module.
+
+	if (OnEnginePreExitDelegateHandle.IsValid())
+	{
+		FCoreDelegates::OnEnginePreExit.Remove(OnEnginePreExitDelegateHandle);
+
+		OnEnginePreExitDelegateHandle.Reset();
+	}
+
+	MixinEditorListener.Reset();
 
 	if (UnrealCSharpBlueprintToolBar.IsValid())
 	{
@@ -234,11 +249,18 @@ void FUnrealCSharpEditorModule::ShutdownModule()
 
 	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
 
+	if (DynamicDataSource.IsValid())
+	{
+		DynamicDataSource->Shutdown();
+	}
+
 	DynamicDataSource.Reset();
 
 	if (OnEditorRefreshGameplayTagTreeDelegateHandle.IsValid())
 	{
 		UGameplayTagsManager::OnEditorRefreshGameplayTagTree.Remove(OnEditorRefreshGameplayTagTreeDelegateHandle);
+
+		OnEditorRefreshGameplayTagTreeDelegateHandle.Reset();
 	}
 
 	if (OnPostEngineInitDelegateHandle.IsValid())
@@ -248,6 +270,8 @@ void FUnrealCSharpEditorModule::ShutdownModule()
 #else
 		FCoreDelegates::OnPostEngineInit.Remove(OnPostEngineInitDelegateHandle);
 #endif
+
+		OnPostEngineInitDelegateHandle.Reset();
 	}
 
 	if (FModuleManager::Get().IsModuleLoaded("PropertyEditor"))
@@ -268,6 +292,10 @@ void FUnrealCSharpEditorModule::ShutdownModule()
 	UUnrealCSharpSetting::UnregisterSettings();
 
 	UUnrealCSharpEditorSetting::UnregisterSettings();
+
+#if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
+	RevertSingleThreadedReferenceCollection();
+#endif
 }
 
 void FUnrealCSharpEditorModule::Tick(const float InDeltaTime)
@@ -295,14 +323,22 @@ void FUnrealCSharpEditorModule::OnPostEngineInit()
 		}
 	}
 
-	if (bPendingDynamicGenerator)
+	if (!UGeneratorScriptCodeCommandlet::IsRunningGeneratorScriptCodeCommandlet())
 	{
-		bPendingDynamicGenerator = false;
-
 		FDynamicGenerator::Generator();
 	}
 
 	RegisterMenus();
+}
+
+void FUnrealCSharpEditorModule::OnEnginePreExit()
+{
+	if (DynamicDataSource.IsValid())
+	{
+		DynamicDataSource->Shutdown();
+
+		DynamicDataSource.Reset();
+	}
 }
 
 void FUnrealCSharpEditorModule::OnEditorRefreshGameplayTagTree()
@@ -412,6 +448,26 @@ void FUnrealCSharpEditorModule::GeneratorInternal(const FString& InPlatformName,
 
 	FUnrealCSharpCoreModuleDelegates::OnEndGenerator.Broadcast();
 }
+
+#if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
+void FUnrealCSharpEditorModule::ApplySingleThreadedReferenceCollection()
+{
+#if DO_GUARD_SLOW
+	if (!SingleThreadedReferenceCollectionScope.IsValid())
+	{
+		SingleThreadedReferenceCollectionScope = MakeUnique<TConsoleVariableScope<int32>>(
+			TEXT("ref.AllowParallelCollection"), 0);
+	}
+#endif
+}
+
+void FUnrealCSharpEditorModule::RevertSingleThreadedReferenceCollection()
+{
+#if DO_GUARD_SLOW
+	SingleThreadedReferenceCollectionScope.Reset();
+#endif
+}
+#endif
 
 void FUnrealCSharpEditorModule::RegisterMenus()
 {

@@ -15,6 +15,8 @@ public:
 
 	DECLARE_MULTICAST_DELEGATE(FOnEndGenerator);
 
+	DECLARE_MULTICAST_DELEGATE(FOnEndDynamicGenerator);
+
 #if WITH_EDITOR
 	DECLARE_MULTICAST_DELEGATE(FOnDynamicClassUpdated);
 
@@ -28,6 +30,8 @@ public:
 	static FOnBeginGenerator OnBeginGenerator;
 
 	static FOnEndGenerator OnEndGenerator;
+
+	static FOnEndDynamicGenerator OnEndDynamicGenerator;
 
 #if WITH_EDITOR
 	static FOnDynamicClassUpdated OnDynamicClassUpdated;

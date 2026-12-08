@@ -3,7 +3,7 @@
 #include "Reflection/Property/FPropertyDescriptor.h"
 #include "FFunctionParamBufferAllocator.h"
 
-class UNREALCSHARP_API FFunctionDescriptor
+class FFunctionDescriptor
 {
 public:
 	explicit FFunctionDescriptor(UFunction* InFunction,

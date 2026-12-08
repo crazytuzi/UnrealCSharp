@@ -17,7 +17,7 @@ struct FPropertyArgument
 	};
 };
 
-class UNREALCSHARP_API FPropertyDescriptor
+class FPropertyDescriptor
 {
 public:
 	static FPropertyDescriptor* Factory(FProperty* InProperty);

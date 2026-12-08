@@ -2,7 +2,7 @@
 
 #include "FFunctionDescriptor.h"
 
-class UNREALCSHARP_API FManagedFunctionDescriptor : public FFunctionDescriptor
+class FManagedFunctionDescriptor : public FFunctionDescriptor
 {
 public:
 	using FFunctionDescriptor::FFunctionDescriptor;

@@ -34,6 +34,8 @@ public:
 
 	FClassReflection* GetObjectClass() const;
 
+	FClassReflection* GetVoidClass() const;
+
 	FClassReflection* GetBooleanClass() const;
 
 	FClassReflection* GetSByteClass() const;
@@ -620,6 +622,8 @@ private:
 	FClassReflection* UtilsClass{};
 
 	FClassReflection* ObjectClass{};
+
+	FClassReflection* VoidClass{};
 
 	FClassReflection* BooleanClass{};
 

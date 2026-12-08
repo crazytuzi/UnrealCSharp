@@ -1,6 +1,6 @@
 #pragma once
 
-class UNREALCSHARP_API FFunctionParamBufferAllocator
+class FFunctionParamBufferAllocator
 {
 public:
 	FFunctionParamBufferAllocator();
@@ -18,7 +18,7 @@ public:
 	using FFunctionParamBufferAllocator::FFunctionParamBufferAllocator;
 };
 
-class UNREALCSHARP_API FFunctionParamPoolBufferAllocator final : public FFunctionParamBufferAllocator
+class FFunctionParamPoolBufferAllocator final : public FFunctionParamBufferAllocator
 {
 public:
 	explicit FFunctionParamPoolBufferAllocator(const TWeakObjectPtr<UFunction>& InFunction);

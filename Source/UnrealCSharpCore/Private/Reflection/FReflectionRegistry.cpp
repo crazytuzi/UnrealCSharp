@@ -25,6 +25,8 @@ void FReflectionRegistry::Initialize()
 
 	ObjectClass = GetClass(NAMESPACE_SYSTEM, CLASS_OBJECT);
 
+	VoidClass = GetClass(NAMESPACE_SYSTEM, CLASS_VOID);
+
 	BooleanClass = GetClass(NAMESPACE_SYSTEM, CLASS_BOOLEAN);
 
 	SByteClass = GetClass(NAMESPACE_SYSTEM, CLASS_SBYTE);
@@ -1039,6 +1041,11 @@ FClassReflection* FReflectionRegistry::GetUtilsClass() const
 FClassReflection* FReflectionRegistry::GetObjectClass() const
 {
 	return ObjectClass;
+}
+
+FClassReflection* FReflectionRegistry::GetVoidClass() const
+{
+	return VoidClass;
 }
 
 FClassReflection* FReflectionRegistry::GetBooleanClass() const

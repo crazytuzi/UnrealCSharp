@@ -4,6 +4,7 @@
 #include "Binding/TypeInfo/TName.inl"
 #include "Binding/TypeInfo/TNameSpace.inl"
 #include "Common/FUnrealCSharpFunctionLibrary.h"
+#include "Common/FRuntimeFunctionRegistry.h"
 #include "CoreMacro/Macro.h"
 #include "CoreMacro/NamespaceMacro.h"
 #include "Setting/UnrealCSharpEditorSetting.h"
@@ -891,6 +892,8 @@ bool FGeneratorCore::IsSupported(const UFunction* InFunction)
 {
 	if (InFunction == nullptr) return false;
 
+	if (FRuntimeFunctionRegistry::Contains(InFunction)) return false;
+
 	if (bIsGenerateAllModules && InFunction->IsNative()) return true;
 
 	if (const auto FoundSupported = SupportedMap.Find(InFunction))
@@ -1061,7 +1064,18 @@ void FGeneratorCore::DeleteRemainGeneratorFiles()
 		}
 	};
 
-	if (!IsRunningCommandlet())
+	auto bDeleteRemainGeneratorFiles = !IsRunningCommandlet();
+
+	if (!bDeleteRemainGeneratorFiles)
+	{
+		if (const auto UnrealCSharpEditorSetting =
+			FUnrealCSharpFunctionLibrary::GetMutableDefaultSafe<UUnrealCSharpEditorSetting>())
+		{
+			bDeleteRemainGeneratorFiles = UnrealCSharpEditorSetting->EnableDeleteProxyDirectory();
+		}
+	}
+
+	if (bDeleteRemainGeneratorFiles)
 	{
 		if (!bIsSkipGenerateEngineModules)
 		{
