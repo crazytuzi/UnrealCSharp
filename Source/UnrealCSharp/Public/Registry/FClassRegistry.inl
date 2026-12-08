@@ -37,7 +37,7 @@ auto FClassRegistry::GetOrAddFunctionDescriptor(const uint32 InFunctionHash) -> 
 		if (const auto FoundFunctionHash = CSharpFunctionHashMap.Find(InFunctionHash))
 		{
 			if (const auto FoundFunctionDescriptor = FoundFunctionHash->Get<0>()->AddFunctionDescriptor<T>(
-				FoundFunctionHash->Get<1>(), std::move(FoundFunctionHash->Get<2>())))
+				FoundFunctionHash->Get<1>(), std::move(*FoundFunctionHash->Get<2>())))
 			{
 				CSharpFunctionHashMap.Remove(InFunctionHash);
 

@@ -20,7 +20,7 @@ public:
 	                        const FNativeFuncPtr InOriginalNativeFuncPtr = nullptr);
 #endif
 
-	FCSharpFunctionRegister(const FCSharpFunctionRegister&) = default;
+	FCSharpFunctionRegister(const FCSharpFunctionRegister& InOther);
 
 	FCSharpFunctionRegister(FCSharpFunctionRegister&& InOther);
 

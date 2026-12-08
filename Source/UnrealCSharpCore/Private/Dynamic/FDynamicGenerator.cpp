@@ -9,6 +9,7 @@
 #include "Dynamic/FDynamicGeneratorCore.h"
 #include "Common/FUnrealCSharpFunctionLibrary.h"
 #include "Reflection/FReflectionRegistry.h"
+#include "Delegate/FUnrealCSharpCoreModuleDelegates.h"
 
 #if WITH_EDITOR
 bool FDynamicGenerator::bIsFullGenerator{};
@@ -45,6 +46,8 @@ void FDynamicGenerator::Generator()
 
 		FDynamicGeneratorCore::Generator();
 	});
+
+	FUnrealCSharpCoreModuleDelegates::OnEndDynamicGenerator.Broadcast();
 }
 
 void FDynamicGenerator::Reset()

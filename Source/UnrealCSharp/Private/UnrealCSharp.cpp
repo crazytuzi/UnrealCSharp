@@ -4,6 +4,9 @@
 #include "Delegate/FUnrealCSharpCoreModuleDelegates.h"
 #include "Delegate/FUnrealCSharpModuleDelegates.h"
 #include "Dynamic/FDynamicGenerator.h"
+#include "Misc/CoreDelegates.h"
+#include "UnrealCSharpCore.h"
+#include "UEVersion.h"
 
 #define LOCTEXT_NAMESPACE "FUnrealCSharpModule"
 
@@ -14,12 +17,31 @@ void FUnrealCSharpModule::StartupModule()
 
 	OnUnrealCSharpCoreModuleInActiveDelegateHandle = FUnrealCSharpCoreModuleDelegates::OnUnrealCSharpCoreModuleInActive.
 		AddRaw(this, &FUnrealCSharpModule::OnUnrealCSharpCoreModuleInActive);
+
+#if !WITH_EDITOR
+#if UE_F_CORE_DELEGATES_GET_ON_POST_ENGINE_INIT
+	OnPostEngineInitDelegateHandle = FCoreDelegates::GetOnPostEngineInit().AddRaw(
+		this, &FUnrealCSharpModule::OnPostEngineInit);
+#else
+	OnPostEngineInitDelegateHandle = FCoreDelegates::OnPostEngineInit.AddRaw(
+		this, &FUnrealCSharpModule::OnPostEngineInit);
+#endif
+#endif
 }
 
 void FUnrealCSharpModule::ShutdownModule()
 {
-	// This function may be called during shutdown to clean up your module.  For modules that support dynamic reloading,
-	// we call this function before unloading the module.
+	if (OnPostEngineInitDelegateHandle.IsValid())
+	{
+#if UE_F_CORE_DELEGATES_GET_ON_POST_ENGINE_INIT
+		FCoreDelegates::GetOnPostEngineInit().Remove(OnPostEngineInitDelegateHandle);
+#else
+		FCoreDelegates::OnPostEngineInit.Remove(OnPostEngineInitDelegateHandle);
+#endif
+
+		OnPostEngineInitDelegateHandle.Reset();
+	}
+
 	if (OnUnrealCSharpCoreModuleInActiveDelegateHandle.IsValid())
 	{
 		FUnrealCSharpCoreModuleDelegates::OnUnrealCSharpCoreModuleInActive.Remove(
@@ -31,6 +53,8 @@ void FUnrealCSharpModule::ShutdownModule()
 		FUnrealCSharpCoreModuleDelegates::OnUnrealCSharpCoreModuleActive.Remove(
 			OnUnrealCSharpCoreModuleActiveDelegateHandle);
 	}
+
+	FUnrealCSharpModuleDelegates::GetOnModuleShutdown().Broadcast();
 }
 
 void FUnrealCSharpModule::OnUnrealCSharpCoreModuleActive()
@@ -41,7 +65,10 @@ void FUnrealCSharpModule::OnUnrealCSharpCoreModuleActive()
 		FDynamicGenerator::Generator();
 	}
 #else
-	FDynamicGenerator::Generator();
+	if (!OnPostEngineInitDelegateHandle.IsValid())
+	{
+		FDynamicGenerator::Generator();
+	}
 #endif
 
 	FUnrealCSharpModuleDelegates::GetOnUnrealCSharpModuleActive().Broadcast();
@@ -50,6 +77,22 @@ void FUnrealCSharpModule::OnUnrealCSharpCoreModuleActive()
 void FUnrealCSharpModule::OnUnrealCSharpCoreModuleInActive()
 {
 	FUnrealCSharpModuleDelegates::GetOnUnrealCSharpModuleInActive().Broadcast();
+}
+
+void FUnrealCSharpModule::OnPostEngineInit()
+{
+#if UE_F_CORE_DELEGATES_GET_ON_POST_ENGINE_INIT
+	FCoreDelegates::GetOnPostEngineInit().Remove(OnPostEngineInitDelegateHandle);
+#else
+	FCoreDelegates::OnPostEngineInit.Remove(OnPostEngineInitDelegateHandle);
+#endif
+
+	OnPostEngineInitDelegateHandle.Reset();
+
+	if (FUnrealCSharpCoreModule::Get().IsActive())
+	{
+		FDynamicGenerator::Generator();
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

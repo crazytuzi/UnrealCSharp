@@ -68,19 +68,21 @@ bool FManagedFunctionDescriptor::Invoke(const FMethodReflection* InMethod,
 		}
 
 		if (auto ReturnValue = InMethod->Runtime_Invoke(InManagedHandle, CSharpParams.GetData());
-			ReturnValue != ExceptionManagedHandle && IManagedHandleIsValid(ReturnValue) &&
-			ReturnPropertyDescriptor != nullptr)
+			ReturnValue != ExceptionManagedHandle && IManagedHandleIsValid(ReturnValue))
 		{
-			if (ReturnPropertyDescriptor->IsPrimitiveProperty())
+			if (ReturnPropertyDescriptor != nullptr)
 			{
-				if (const auto UnBoxResultValue = FDomain::Object_Unbox(ReturnValue))
+				if (ReturnPropertyDescriptor->IsPrimitiveProperty())
 				{
-					ReturnPropertyDescriptor->Set(UnBoxResultValue, InReturnAddress);
+					if (const auto UnBoxResultValue = FDomain::Object_Unbox(ReturnValue))
+					{
+						ReturnPropertyDescriptor->Set(UnBoxResultValue, InReturnAddress);
+					}
 				}
-			}
-			else
-			{
-				ReturnPropertyDescriptor->Set(&ReturnValue, InReturnAddress);
+				else
+				{
+					ReturnPropertyDescriptor->Set(&ReturnValue, InReturnAddress);
+				}
 			}
 
 			FDomain::GCHandle_Free(ReturnValue);

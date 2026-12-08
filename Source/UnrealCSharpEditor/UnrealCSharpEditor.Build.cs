@@ -26,9 +26,7 @@ public class UnrealCSharpEditor : ModuleRules
 			new string[]
 			{
 				"Core",
-				"UnrealEd",
-				"DirectoryWatcher",
-				"CollectionManager"
+				"UnrealEd"
 				// ... add other public dependencies that you statically link with here ...
 			}
 			);
@@ -63,6 +61,12 @@ public class UnrealCSharpEditor : ModuleRules
 				"AssetRegistry",
 				"Kismet",
 				"Settings",
+				"DirectoryWatcher",
+				"CollectionManager",
+				"BlueprintGraph",
+				"GraphEditor",
+				"KismetCompiler",
+				"UnrealCSharp",
 				"ScriptCodeGenerator",
 				"Compiler",
 				"UnrealCSharpCore",

@@ -34,6 +34,26 @@ FCSharpFunctionRegister::FCSharpFunctionRegister(UFunction* InFunction,
 }
 
 #if WITH_OVERRIDE_BLUEPRINT_NATIVE_EVENT
+FCSharpFunctionRegister::FCSharpFunctionRegister(const FCSharpFunctionRegister& InOther) :
+	Function(InOther.Function),
+	OriginalFunction(InOther.OriginalFunction),
+	OriginalFunctionFlags(InOther.OriginalFunctionFlags),
+	OriginalNativeFuncPtr(InOther.OriginalNativeFuncPtr),
+	OwnerClassInfo(InOther.OwnerClassInfo)
+#else
+FCSharpFunctionRegister::FCSharpFunctionRegister(const FCSharpFunctionRegister& InOther) :
+	Function(InOther.Function),
+	OriginalFunction(InOther.OriginalFunction),
+	OriginalFunctionFlags(InOther.OriginalFunctionFlags),
+	OriginalNativeFuncPtr(InOther.OriginalNativeFuncPtr)
+#endif
+{
+#if WITH_OVERRIDE_BLUEPRINT_NATIVE_EVENT
+	AddRegister();
+#endif
+}
+
+#if WITH_OVERRIDE_BLUEPRINT_NATIVE_EVENT
 FCSharpFunctionRegister::FCSharpFunctionRegister(FCSharpFunctionRegister&& InOther) :
 	Function(InOther.Function),
 	OriginalFunction(InOther.OriginalFunction),

@@ -20,3 +20,10 @@ auto FUnrealCSharpModuleDelegates::GetOnCSharpEnvironmentInitialize() -> FOnCSha
 
 	return OnCSharpEnvironmentInitialize;
 }
+
+auto FUnrealCSharpModuleDelegates::GetOnModuleShutdown() -> FOnModuleShutdown&
+{
+	static FOnModuleShutdown OnModuleShutdown;
+
+	return OnModuleShutdown;
+}

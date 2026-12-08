@@ -6,6 +6,8 @@
 #include "ContentBrowser/DynamicDataSource.h"
 #include "Listener/FEditorListener.h"
 #include "Modules/ModuleManager.h"
+#include "Common/TConsoleVariableScope.h"
+#include "UEVersion.h"
 
 class FUnrealCSharpEditorModule final : public IModuleInterface
 {
@@ -23,9 +25,17 @@ public:
 private:
 	void OnPostEngineInit();
 
+	void OnEnginePreExit();
+
 	void OnEditorRefreshGameplayTagTree();
 
 	static void GeneratorInternal(const FString& InPlatformName, bool bForceCompileInterop, bool bIsPrepared);
+
+#if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
+	static void ApplySingleThreadedReferenceCollection();
+
+	static void RevertSingleThreadedReferenceCollection();
+#endif
 
 private:
 	void RegisterMenus();
@@ -42,6 +52,8 @@ private:
 
 	FDelegateHandle OnPostEngineInitDelegateHandle;
 
+	FDelegateHandle OnEnginePreExitDelegateHandle;
+
 	FDelegateHandle OnEditorRefreshGameplayTagTreeDelegateHandle;
 
 	FDelegateHandle OnFilesLoadedDelegateHandle;
@@ -56,11 +68,17 @@ private:
 
 	TUniquePtr<FAutoConsoleCommand> SetActiveConsoleCommand;
 
+#if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
+	static TUniquePtr<TConsoleVariableScope<int32>> SingleThreadedReferenceCollectionScope;
+#endif
+
 	FEditorListener EditorListener;
 
 	FTSTicker::FDelegateHandle TickHandle;
 
-	bool bHasTicked = false;
+	bool bHasTicked{};
 
 	TStrongObjectPtr<UDynamicDataSource> DynamicDataSource;
+
+	TUniquePtr<class FCSharpMixinEditorListener> MixinEditorListener;
 };

@@ -59,7 +59,7 @@ private:
 
 	TMap<uint32, FPropertyDescriptor*> PropertyDescriptorMap;
 
-	TMap<uint32, TTuple<FClassDescriptor*, UFunction*, FCSharpFunctionRegister>> CSharpFunctionHashMap;
+	TMap<uint32, TTuple<FClassDescriptor*, UFunction*, TSharedPtr<FCSharpFunctionRegister>>> CSharpFunctionHashMap;
 
 	TMap<uint32, TTuple<FClassDescriptor*, UFunction*>> UnrealFunctionHashMap;
 
