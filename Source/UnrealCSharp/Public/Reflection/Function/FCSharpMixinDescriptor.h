@@ -32,7 +32,7 @@ public:
 	static void SkipArguments(FFrame& InStack, int32 InParamCount, bool bHasReturnValue);
 
 private:
-	static void SkipExpression(FFrame& InStack);
+	static bool SkipExpression(FFrame& InStack);
 
 	static FOutParmRec* FindOutParmRec(FOutParmRec* OutParam, const FProperty* OutProperty);
 

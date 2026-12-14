@@ -46,7 +46,7 @@ void FCoreCLRDomain::Initialize()
 
 		if (HostFxrDllHandle == nullptr)
 		{
-			ReleaseHostFxr();
+			ResetHostFxr();
 
 			return;
 		}
@@ -65,20 +65,23 @@ void FCoreCLRDomain::Initialize()
 		}
 
 		RegisterErrorWriter();
+	}
 
-		const auto HostFxrInitializeForRuntimeConfigFn = GetExport<hostfxr_initialize_for_runtime_config_fn>(
-			HostFxrDllHandle, FUNCTION_HOSTFXR_INITIALIZE_FOR_RUNTIME_CONFIG);
+	const auto HostFxrInitializeForRuntimeConfigFn = GetExport<hostfxr_initialize_for_runtime_config_fn>(
+		HostFxrDllHandle, FUNCTION_HOSTFXR_INITIALIZE_FOR_RUNTIME_CONFIG);
 
-		const auto HostFxrGetRuntimeDelegateFn = GetExport<hostfxr_get_runtime_delegate_fn>(
-			HostFxrDllHandle, FUNCTION_HOSTFXR_GET_RUNTIME_DELEGATE);
+	const auto HostFxrGetRuntimeDelegateFn = GetExport<hostfxr_get_runtime_delegate_fn>(
+		HostFxrDllHandle, FUNCTION_HOSTFXR_GET_RUNTIME_DELEGATE);
 
-		if (HostFxrInitializeForRuntimeConfigFn == nullptr || HostFxrGetRuntimeDelegateFn == nullptr)
-		{
-			ReleaseHostFxr();
+	if (HostFxrInitializeForRuntimeConfigFn == nullptr || HostFxrGetRuntimeDelegateFn == nullptr)
+	{
+		ResetHostFxr();
 
-			return;
-		}
+		return;
+	}
 
+	if (HostFxrHandle == nullptr)
+	{
 		const auto HostPath = FCoreCLRFunctionLibrary::GetHostPath();
 
 		auto CoreCLRDirectory = FCoreCLRFunctionLibrary::GetCoreCLRDirectory();
@@ -101,11 +104,9 @@ void FCoreCLRDomain::Initialize()
 			&HostFxrInitializeParameters,
 			&HostFxrHandle);
 
-		if (constexpr auto HostAlreadyInitializedErrorCode = 0x00000008;
-			HostFxrInitializeForRuntimeConfigErrorCode != 0 &&
-			HostFxrInitializeForRuntimeConfigErrorCode != HostAlreadyInitializedErrorCode)
+		if (!IsHostFxrRuntimeConfigSucceed(HostFxrInitializeForRuntimeConfigErrorCode))
 		{
-			ReleaseHostFxr();
+			ResetHostFxr();
 
 			return;
 		}
@@ -114,9 +115,10 @@ void FCoreCLRDomain::Initialize()
 
 		if (const auto HostFxrGetRuntimeDelegateErrorCode = HostFxrGetRuntimeDelegateFn(
 				HostFxrHandle, hdt_load_assembly_and_get_function_pointer, &OutLoadAssemblyAndGetFunctionPointerFn);
-			HostFxrGetRuntimeDelegateErrorCode != 0 || OutLoadAssemblyAndGetFunctionPointerFn == nullptr)
+			HostFxrGetRuntimeDelegateErrorCode != static_cast<int32>(EHostFxrRuntimeConfigResult::Success) ||
+			OutLoadAssemblyAndGetFunctionPointerFn == nullptr)
 		{
-			ReleaseHostFxr();
+			ResetHostFxr();
 
 			return;
 		}
@@ -166,7 +168,7 @@ void FCoreCLRDomain::Deinitialize()
 
 	bIsInitializeCompleted = false;
 
-	ReleaseHostFxr();
+	CloseHostContext();
 }
 
 #define SCRIPT_DOMAIN_TYPE FCoreCLRDomain
@@ -326,7 +328,7 @@ void FCoreCLRDomain::LoadAssemblyAndGetFunctionPointer(const FString& InAssembly
 	}
 }
 
-void FCoreCLRDomain::ReleaseHostFxr()
+void FCoreCLRDomain::CloseHostContext()
 {
 	if (HostFxrHandle != nullptr && HostFxrDllHandle != nullptr)
 	{
@@ -338,6 +340,11 @@ void FCoreCLRDomain::ReleaseHostFxr()
 
 		HostFxrHandle = nullptr;
 	}
+}
+
+void FCoreCLRDomain::FreeHostFxr()
+{
+	CloseHostContext();
 
 	if (HostFxrDllHandle != nullptr)
 	{
@@ -347,5 +354,24 @@ void FCoreCLRDomain::ReleaseHostFxr()
 	}
 
 	LoadAssemblyAndGetFunctionPointerFn = nullptr;
+}
+
+void FCoreCLRDomain::ResetHostFxr()
+{
+	if (LoadAssemblyAndGetFunctionPointerFn != nullptr)
+	{
+		CloseHostContext();
+	}
+	else
+	{
+		FreeHostFxr();
+	}
+}
+
+bool FCoreCLRDomain::IsHostFxrRuntimeConfigSucceed(const int32 InResult)
+{
+	return InResult == static_cast<int32>(EHostFxrRuntimeConfigResult::Success) ||
+		InResult == static_cast<int32>(EHostFxrRuntimeConfigResult::HostAlreadyInitialized) ||
+		InResult == static_cast<int32>(EHostFxrRuntimeConfigResult::DifferentRuntimeProperties);
 }
 #endif

@@ -24,26 +24,3 @@ bool FCSharpMixinCompilerLibrary::IsLinkedToInterface(const UEdGraphPin* InPin)
 		InPin->LinkedTo.Num() > 0 && InPin->LinkedTo[0] != nullptr &&
 		InPin->LinkedTo[0]->PinType.PinCategory == UEdGraphSchema_K2::PC_Interface;
 }
-
-FBPTerminal* FCSharpMixinCompilerLibrary::MakeArgumentBPTerminal(FKismetFunctionContext& InContext,
-                                                                 UEdGraphNode* InNode,
-                                                                 UEdGraphPin* InPin, FBPTerminal* InBPTerminal)
-{
-	auto BPTerminal = InBPTerminal;
-
-	if (InPin != nullptr && InBPTerminal != nullptr && !InPin->PinType.bIsReference)
-	{
-		BPTerminal = InContext.CreateLocalTerminalFromPinAutoChooseScope(
-			InPin, InContext.NetNameMap->MakeValidName(InPin));
-
-		auto& Statement = InContext.AppendStatementForNode(InNode);
-
-		Statement.Type = KCST_Assignment;
-
-		Statement.LHS = BPTerminal;
-
-		Statement.RHS.Add(InBPTerminal);
-	}
-
-	return BPTerminal;
-}

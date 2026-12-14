@@ -130,8 +130,7 @@ void FCSharpMixinEditorListener::OnAssetLoaded(UObject* InObject)
 
 void FCSharpMixinEditorListener::OnBlueprintPreCompile(UBlueprint* InBlueprint)
 {
-	if (InBlueprint != nullptr && !InBlueprint->bBeingCompiled &&
-		!InBlueprint->bIsRegeneratingOnLoad && !GIsPlayInEditorWorld)
+	if (InBlueprint != nullptr && !InBlueprint->bIsRegeneratingOnLoad && !GIsPlayInEditorWorld)
 	{
 		RefreshNodesInBlueprint(InBlueprint);
 	}
@@ -221,9 +220,7 @@ void FCSharpMixinEditorListener::Refresh()
 			}
 			else
 			{
-				CoreModule.Deactivate();
-
-				CoreModule.Activate();
+				bPendingFullRefresh = true;
 			}
 		}
 		else if (CoreModule.IsLoaded())

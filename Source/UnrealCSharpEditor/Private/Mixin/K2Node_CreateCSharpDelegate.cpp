@@ -134,9 +134,17 @@ void UK2Node_CreateCSharpDelegate::ValidateSignature(FCompilerResultsLog& Messag
 	{
 		if (!FCSharpMixinMemberLibrary::IsScriptDomainInitialized())
 		{
-			MessageLog.Note(*LOCTEXT("DomainNotReady",
-			                         "C# runtime is not ready, @@ is compiled with its cached signature").ToString(),
-			                this);
+			const auto Message = LOCTEXT("DomainNotReady",
+			                             "C# runtime is not ready, @@ is compiled with its cached signature");
+
+			if (IsRunningCommandlet())
+			{
+				MessageLog.Error(*Message.ToString(), this);
+			}
+			else
+			{
+				MessageLog.Warning(*Message.ToString(), this);
+			}
 		}
 		else
 		{
@@ -152,9 +160,18 @@ void UK2Node_CreateCSharpDelegate::ValidateSignature(FCompilerResultsLog& Messag
 					if (FCSharpMixinMemberLibrary::GetFunctionHash(Function) != FunctionHash ||
 						Member->GetParamCount() != ParamCount)
 					{
-						MessageLog.Error(*LOCTEXT("FunctionChanged",
-						                          "@@ does not match the C# signature, right-click Refresh Nodes and recompile")
-						                 .ToString(), this);
+						const auto Message = LOCTEXT(
+							"FunctionChanged",
+							"@@ does not match the C# signature, right-click Refresh Nodes and recompile");
+
+						if (IsRunningCommandlet())
+						{
+							MessageLog.Error(*Message.ToString(), this);
+						}
+						else
+						{
+							MessageLog.Warning(*Message.ToString(), this);
+						}
 					}
 				}
 				else
@@ -200,32 +217,59 @@ UFunction* UK2Node_CreateCSharpDelegate::GetDelegateSignature() const
 
 bool UK2Node_CreateCSharpDelegate::IsCompatibleWithSignature(const UFunction* InSignature, FString* OutReason) const
 {
-	auto bCompatible = true;
-
-	if (InSignature != nullptr)
+	if (InSignature == nullptr)
 	{
-		if (const auto Member = FindMember())
+		if (OutReason != nullptr)
 		{
-			if (const auto Function = Member->MakeFunction(*MIXIN_K2_NODE_FUNCTION_OBJECT_NAME))
-			{
-				ON_SCOPE_EXIT
-				{
-					FCSharpMixinMemberLibrary::DestroyFunction(Function);
-				};
-
-				bCompatible = Function->IsSignatureCompatibleWith(InSignature) &&
-					FCSharpMixinMemberLibrary::GetFunctionLayoutHash(Function) ==
-					FCSharpMixinMemberLibrary::GetFunctionLayoutHash(InSignature);
-
-				if (!bCompatible && OutReason != nullptr)
-				{
-					*OutReason = FText::Format(
-						LOCTEXT("IncompatibleFunction",
-						        "C# method {0} does not match the delegate signature (Blueprint Float maps to C# double)"),
-						FText::FromName(MemberName)).ToString();
-				}
-			}
+			*OutReason = LOCTEXT("NoSignature", "No delegate signature is connected to @@").ToString();
 		}
+
+		return false;
+	}
+
+	const auto Member = FindMember();
+
+	if (!Member.IsValid())
+	{
+		if (OutReason != nullptr)
+		{
+			*OutReason = FText::Format(
+				LOCTEXT("MemberUnresolvable",
+				        "C# method {0} could not be resolved, is the C# runtime ready? @@"),
+				FText::FromName(MemberName)).ToString();
+		}
+
+		return false;
+	}
+
+	const auto Function = Member->MakeFunction(*MIXIN_K2_NODE_FUNCTION_OBJECT_NAME);
+
+	if (Function == nullptr)
+	{
+		if (OutReason != nullptr)
+		{
+			*OutReason = LOCTEXT("UnsupportedFunction",
+			                     "The C# signature of @@ contains a type not supported by Blueprint").ToString();
+		}
+
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		FCSharpMixinMemberLibrary::DestroyFunction(Function);
+	};
+
+	const auto bCompatible = Function->IsSignatureCompatibleWith(InSignature) &&
+		FCSharpMixinMemberLibrary::GetFunctionLayoutHash(Function) ==
+		FCSharpMixinMemberLibrary::GetFunctionLayoutHash(InSignature);
+
+	if (!bCompatible && OutReason != nullptr)
+	{
+		*OutReason = FText::Format(
+			LOCTEXT("IncompatibleFunction",
+			        "C# method {0} does not match the delegate signature (Blueprint Float maps to C# double)"),
+			FText::FromName(MemberName)).ToString();
 	}
 
 	return bCompatible;

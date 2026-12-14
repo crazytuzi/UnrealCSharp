@@ -31,6 +31,8 @@ public:
 private:
 	void OnPostGarbageCollect();
 
+	void OnUnrealCSharpModuleInActive();
+
 	void DestroyFunctions();
 
 private:
@@ -58,6 +60,8 @@ private:
 	FDelegateHandle OnEndDynamicGeneratorDelegateHandle;
 
 	FDelegateHandle OnUnrealCSharpModuleActiveDelegateHandle;
+
+	FDelegateHandle OnUnrealCSharpModuleInActiveDelegateHandle;
 
 	FDelegateHandle OnModuleShutdownDelegateHandle;
 

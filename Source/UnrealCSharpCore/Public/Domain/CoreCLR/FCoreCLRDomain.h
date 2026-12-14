@@ -131,7 +131,21 @@ private:
 	void LoadAssemblyAndGetFunctionPointer(const FString& InAssembly, const FString& InType, const FString& InMethod,
 	                                       void** OutFunctionPointer) const;
 
-	void ReleaseHostFxr();
+	void CloseHostContext();
+
+	void FreeHostFxr();
+
+	void ResetHostFxr();
+
+private:
+	enum class EHostFxrRuntimeConfigResult : int32
+	{
+		Success = 0,
+		HostAlreadyInitialized = 0x00000001,
+		DifferentRuntimeProperties = 0x00000002
+	};
+
+	static bool IsHostFxrRuntimeConfigSucceed(const int32 InResult);
 
 private:
 	static void* HostFxrDllHandle;

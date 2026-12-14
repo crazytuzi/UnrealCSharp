@@ -12,7 +12,4 @@ public:
 	                                          const FName& InCategory, const FString& InValue);
 
 	static bool IsLinkedToInterface(const UEdGraphPin* InPin);
-
-	static FBPTerminal* MakeArgumentBPTerminal(FKismetFunctionContext& InContext, UEdGraphNode* InNode,
-	                                           UEdGraphPin* InPin, FBPTerminal* InBPTerminal);
 };

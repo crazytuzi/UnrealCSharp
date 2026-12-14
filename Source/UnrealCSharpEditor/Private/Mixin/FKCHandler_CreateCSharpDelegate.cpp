@@ -90,12 +90,7 @@ void FKCHandler_CreateCSharpDelegate::Compile(FKismetFunctionContext& Context, U
 
 	const auto DelegateBPTerminal = DelegateBPTerminals.FindRef(Node);
 
-	auto FunctionLayoutHash = Delegate->GetFunctionLayoutHash();
-
-	if (FunctionLayoutHash == 0)
-	{
-		FunctionLayoutHash = FCSharpMixinMemberLibrary::GetFunctionLayoutHash(Delegate->GetDelegateSignature());
-	}
+	const auto FunctionLayoutHash = Delegate->GetFunctionLayoutHash();
 
 	if (Function == nullptr || TargetPin == nullptr || DelegatePin == nullptr || DelegateBPTerminal == nullptr)
 	{

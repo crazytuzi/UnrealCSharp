@@ -29,6 +29,9 @@ FCSharpMixinFunctionRegistry::FCSharpMixinFunctionRegistry()
 	OnUnrealCSharpModuleActiveDelegateHandle = FUnrealCSharpModuleDelegates::GetOnUnrealCSharpModuleActive().
 		AddRaw(this, &FCSharpMixinFunctionRegistry::RegisterFunctions);
 
+	OnUnrealCSharpModuleInActiveDelegateHandle = FUnrealCSharpModuleDelegates::GetOnUnrealCSharpModuleInActive().
+		AddRaw(this, &FCSharpMixinFunctionRegistry::OnUnrealCSharpModuleInActive);
+
 	OnModuleShutdownDelegateHandle = FUnrealCSharpModuleDelegates::GetOnModuleShutdown().AddRaw(
 		this, &FCSharpMixinFunctionRegistry::Deinitialize);
 }
@@ -118,6 +121,14 @@ void FCSharpMixinFunctionRegistry::Deinitialize()
 		OnModuleShutdownDelegateHandle.Reset();
 	}
 
+	if (OnUnrealCSharpModuleInActiveDelegateHandle.IsValid())
+	{
+		FUnrealCSharpModuleDelegates::GetOnUnrealCSharpModuleInActive().Remove(
+			OnUnrealCSharpModuleInActiveDelegateHandle);
+
+		OnUnrealCSharpModuleInActiveDelegateHandle.Reset();
+	}
+
 	if (OnUnrealCSharpModuleActiveDelegateHandle.IsValid())
 	{
 		FUnrealCSharpModuleDelegates::GetOnUnrealCSharpModuleActive().Remove(
@@ -166,6 +177,11 @@ void FCSharpMixinFunctionRegistry::OnPostGarbageCollect()
 			Iterator.RemoveCurrent();
 		}
 	}
+}
+
+void FCSharpMixinFunctionRegistry::OnUnrealCSharpModuleInActive()
+{
+	MixinDescriptors.Empty();
 }
 
 void FCSharpMixinFunctionRegistry::DestroyFunctions()

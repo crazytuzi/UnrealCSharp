@@ -150,7 +150,12 @@ void FCSharpMixinDescriptor::CallCSharp(UObject* InTarget, FFrame& InStack)
 
 			while (InStack.Code != nullptr && *InStack.Code != EX_EndFunctionParms)
 			{
-				SkipExpression(InStack);
+				if (!SkipExpression(InStack))
+				{
+					InStack.Code = nullptr;
+
+					break;
+				}
 			}
 		}
 		else if (!bArgumentsMatched)
@@ -400,7 +405,12 @@ void FCSharpMixinDescriptor::SkipArguments(FFrame& InStack, const int32 InParamC
 	for (auto Index = 0; Index < InParamCount && InStack.Code != nullptr && *InStack.Code != EX_EndFunctionParms;
 	     ++Index)
 	{
-		SkipExpression(InStack);
+		if (!SkipExpression(InStack))
+		{
+			InStack.Code = nullptr;
+
+			return;
+		}
 	}
 
 	if (bHasReturnValue && InStack.Code != nullptr && *InStack.Code != EX_EndFunctionParms)
@@ -410,11 +420,16 @@ void FCSharpMixinDescriptor::SkipArguments(FFrame& InStack, const int32 InParamC
 
 	while (InStack.Code != nullptr && *InStack.Code != EX_EndFunctionParms)
 	{
-		SkipExpression(InStack);
+		if (!SkipExpression(InStack))
+		{
+			InStack.Code = nullptr;
+
+			return;
+		}
 	}
 }
 
-void FCSharpMixinDescriptor::SkipExpression(FFrame& InStack)
+bool FCSharpMixinDescriptor::SkipExpression(FFrame& InStack)
 {
 	InStack.MostRecentPropertyAddress = nullptr;
 
@@ -521,9 +536,10 @@ void FCSharpMixinDescriptor::SkipExpression(FFrame& InStack)
 		break;
 
 	default:
-		InStack.Step(InStack.Object, nullptr);
-		break;
+		return false;
 	}
+
+	return true;
 }
 
 FOutParmRec* FCSharpMixinDescriptor::FindOutParmRec(FOutParmRec* OutParam, const FProperty* OutProperty)
@@ -563,7 +579,10 @@ void FCSharpMixinDescriptor::SkipReturnArgument(FFrame& InStack)
 		if (const auto OpCode = static_cast<EExprToken>(*InStack.Code);
 			OpCode != EX_LocalVariable && OpCode != EX_InstanceVariable && OpCode != EX_DefaultVariable)
 		{
-			SkipExpression(InStack);
+			if (!SkipExpression(InStack))
+			{
+				InStack.Code = nullptr;
+			}
 		}
 		else
 		{

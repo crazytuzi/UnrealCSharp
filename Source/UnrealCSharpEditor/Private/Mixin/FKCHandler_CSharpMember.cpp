@@ -127,9 +127,6 @@ void FKCHandler_CSharpMember::Compile(FKismetFunctionContext& Context, UEdGraphN
 
 							bHasError = true;
 						}
-
-						ParameterBPTerminal = FCSharpMixinCompilerLibrary::MakeArgumentBPTerminal(
-							Context, Node, ParameterPin, ParameterBPTerminal);
 					}
 
 					BPTerminals.Add(ParameterBPTerminal);
