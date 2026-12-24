@@ -308,7 +308,10 @@ bool FCSharpBind::BindImplementation(UStruct* InStruct)
 		{
 			if (auto Function = *It)
 			{
-				if (Function->HasAnyFunctionFlags(FUNC_BlueprintEvent) &&
+				if ((Function->HasAnyFunctionFlags(FUNC_BlueprintEvent) ||
+						(!Function->HasAnyFunctionFlags(FUNC_Native) &&
+							Function->HasAnyFunctionFlags(FUNC_BlueprintCallable) &&
+							Function->GetOuter() == FoundClass)) &&
 #if UE_DO_NATIVE_IMPL_OPTIMIZATION && !WITH_OVERRIDE_BLUEPRINT_NATIVE_EVENT
 					!Function->HasAnyFunctionFlags(FUNC_Native) &&
 #endif

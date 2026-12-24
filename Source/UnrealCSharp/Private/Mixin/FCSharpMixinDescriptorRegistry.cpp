@@ -38,26 +38,42 @@ FCSharpMixinDescriptor* FCSharpMixinDescriptorRegistry::GetDescriptor(
 				this, &FCSharpMixinDescriptorRegistry::OnPostGarbageCollect);
 		}
 
-		const auto Key = FKey{InClass, InType, InName, InParamCount};
+		TUniquePtr<FCSharpMixinFunction> FoundFunction;
 
-		if (const auto FoundDescriptor = MixinDescriptors.Find(Key))
+		TUniquePtr<FCSharpMixinProperty> FoundProperty;
+
+		UClass* OwnerClass{};
+
+		if (InType == ECSharpMixinMemberType::Function)
 		{
-			Descriptor = FoundDescriptor->Get();
+			FoundFunction = FCSharpMixinMemberLibrary::FindFunction(InClass, InName, InParamCount);
+
+			OwnerClass = FoundFunction.IsValid() ? FoundFunction->GetOwnerClass() : nullptr;
 		}
 		else
 		{
-			TUniquePtr<FCSharpMixinDescriptor> UniqueDescriptor;
+			FoundProperty = FCSharpMixinMemberLibrary::FindProperty(InClass, InType, InName);
 
-			const auto FunctionName = FName(*FString::Printf(TEXT(
-				"%s_%s_%s"
-			),
-			                                                 *MIXIN_FUNCTION_OBJECT_NAME,
-			                                                 *InClass->GetName(),
-			                                                 *InName.ToString()));
+			OwnerClass = FoundProperty.IsValid() ? FoundProperty->GetOwnerClass() : nullptr;
+		}
 
-			if (InType == ECSharpMixinMemberType::Function)
+		if (OwnerClass != nullptr)
+		{
+			const auto Key = FKey{OwnerClass, InType, InName, InParamCount};
+
+			if (const auto FoundDescriptor = MixinDescriptors.Find(Key))
 			{
-				if (const auto FoundFunction = FCSharpMixinMemberLibrary::FindFunction(InClass, InName, InParamCount))
+				Descriptor = FoundDescriptor->Get();
+			}
+			else
+			{
+				const auto FunctionName = FName(*FString::Printf(
+					TEXT("%s_%s_%s"), *MIXIN_FUNCTION_OBJECT_NAME, *OwnerClass->GetName(),
+					*InName.ToString()));
+
+				TUniquePtr<FCSharpMixinDescriptor> UniqueDescriptor;
+
+				if (InType == ECSharpMixinMemberType::Function)
 				{
 					if (const auto Function = FoundFunction->MakeFunction(FunctionName))
 					{
@@ -65,13 +81,9 @@ FCSharpMixinDescriptor* FCSharpMixinDescriptorRegistry::GetDescriptor(
 							FoundFunction->Method, Function, nullptr, true);
 					}
 				}
-			}
-			else
-			{
-				if (const auto FoundProperty = FCSharpMixinMemberLibrary::FindProperty(InClass, InType, InName))
+				else
 				{
-					if (auto AccessorMethod = FoundProperty->MakeAccessorMethod();
-						AccessorMethod.IsValid())
+					if (auto AccessorMethod = FoundProperty->MakeAccessorMethod(); AccessorMethod.IsValid())
 					{
 						if (const auto Function = FoundProperty->MakeFunction(FunctionName))
 						{
@@ -80,9 +92,12 @@ FCSharpMixinDescriptor* FCSharpMixinDescriptorRegistry::GetDescriptor(
 						}
 					}
 				}
-			}
 
-			Descriptor = MixinDescriptors.Add(Key, MoveTemp(UniqueDescriptor)).Get();
+				if (UniqueDescriptor.IsValid())
+				{
+					Descriptor = MixinDescriptors.Add(Key, MoveTemp(UniqueDescriptor)).Get();
+				}
+			}
 		}
 	}
 

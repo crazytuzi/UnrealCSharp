@@ -14,6 +14,8 @@
 #include "Mixin/FCSharpMixinProperty.h"
 #include "Registry/FCSharpBind.h"
 #include "Reflection/FClassReflection.h"
+#include "Reflection/FMethodReflection.h"
+#include "Reflection/FPropertyReflection.h"
 #include "Reflection/FReflectionRegistry.h"
 
 FCSharpMixinFunctionRegistry FCSharpMixinFunctionRegistry::Registry;
@@ -152,10 +154,6 @@ void FCSharpMixinFunctionRegistry::Deinitialize()
 	}
 
 	Reset();
-
-#if WITH_EDITOR
-	FRuntimeFunctionRegistry::Empty();
-#endif
 }
 
 DEFINE_FUNCTION(FCSharpMixinFunctionRegistry::exec)
@@ -166,6 +164,14 @@ DEFINE_FUNCTION(FCSharpMixinFunctionRegistry::exec)
 	{
 		FoundDescriptor->CallCSharp(Context, Stack, RESULT_PARAM);
 	}
+	else if (Function != nullptr && Stack.Code != nullptr && Stack.Node != Stack.CurrentNativeFunction)
+	{
+		const auto bHasReturnValue = Function->GetReturnProperty() != nullptr;
+
+		const auto ParamCount = FMath::Max(0, static_cast<int32>(Function->NumParms) - (bHasReturnValue ? 1 : 0));
+
+		FCSharpMixinDescriptor::SkipArguments(Stack, ParamCount, bHasReturnValue);
+	}
 }
 
 void FCSharpMixinFunctionRegistry::OnPostGarbageCollect()
@@ -173,6 +179,14 @@ void FCSharpMixinFunctionRegistry::OnPostGarbageCollect()
 	for (auto Iterator = MixinDescriptors.CreateIterator(); Iterator; ++Iterator)
 	{
 		if (!Iterator.Key().IsValid())
+		{
+			Iterator.RemoveCurrent();
+		}
+	}
+
+	for (auto Iterator = OwnedFunctions.CreateIterator(); Iterator; ++Iterator)
+	{
+		if (!Iterator->IsValid())
 		{
 			Iterator.RemoveCurrent();
 		}
@@ -186,10 +200,17 @@ void FCSharpMixinFunctionRegistry::OnUnrealCSharpModuleInActive()
 
 void FCSharpMixinFunctionRegistry::DestroyFunctions()
 {
-	for (const auto& Pair : MixinDescriptors)
+	MixinDescriptors.Empty();
+
+	for (const auto& OwnedFunction : OwnedFunctions)
 	{
-		if (const auto Function = Pair.Key.Get())
+		if (const auto Function = OwnedFunction.Get())
 		{
+			if (const auto OwnerClass = Cast<UClass>(Function->GetOuter()))
+			{
+				UnregisterExecFunction(OwnerClass, Function);
+			}
+
 			FCSharpBind::RemoveFunctionFromClass(Function);
 
 			if (Function->IsRooted())
@@ -201,7 +222,11 @@ void FCSharpMixinFunctionRegistry::DestroyFunctions()
 		}
 	}
 
-	MixinDescriptors.Empty();
+	OwnedFunctions.Empty();
+
+#if WITH_EDITOR
+	FRuntimeFunctionRegistry::Empty();
+#endif
 }
 
 void FCSharpMixinFunctionRegistry::Register(UClass* InClass)
@@ -210,10 +235,39 @@ void FCSharpMixinFunctionRegistry::Register(UClass* InClass)
 	{
 		if (const auto OverrideClassReflection = FCSharpMixinMemberLibrary::GetOverrideClassReflection(InClass))
 		{
-			FCSharpMixinMemberLibrary::ForEachBlueprintMember(
-				OverrideClassReflection, InClass, [this, InClass](const FCSharpMixinMember& InMember)
+			TMap<FName, int32> NameCounts;
+
+			for (const auto& [Key, Methods] : OverrideClassReflection->GetMethods())
+			{
+				for (const auto Method : Methods)
 				{
-					RegisterMember(InClass, InMember);
+					if (FCSharpMixinMemberLibrary::IsBlueprintCallable(Method))
+					{
+						++NameCounts.FindOrAdd(FName(*Method->GetName()));
+					}
+				}
+			}
+
+			for (const auto& [Key, Property] : OverrideClassReflection->GetProperties())
+			{
+				if (FCSharpMixinMemberLibrary::IsBlueprintReadable(Property))
+				{
+					++NameCounts.FindOrAdd(FName(*(MIXIN_PROPERTY_GETTER_PREFIX + Property->GetName())));
+				}
+			}
+
+			FCSharpMixinMemberLibrary::ForEachBlueprintMember(
+				OverrideClassReflection, InClass,
+				[this, InClass, &NameCounts](const FCSharpMixinMember& InMember)
+				{
+					const auto FunctionName = InMember.GetType() == ECSharpMixinMemberType::Function
+						                          ? InMember.GetMemberName()
+						                          : MIXIN_PROPERTY_GETTER_PREFIX + InMember.GetMemberName();
+
+					if (NameCounts.FindRef(FName(*FunctionName)) == 1)
+					{
+						RegisterMember(InClass, InMember);
+					}
 				});
 		}
 	}
@@ -227,16 +281,22 @@ void FCSharpMixinFunctionRegistry::RegisterMember(UClass* InClass, const FCSharp
 		{
 			const auto Name = FName(*InMember.GetMemberName());
 
-			RegisterMemberFunction(InClass, InMember, GetOrCreateFunction(InClass, InMember, Name));
+			RegisterMemberFunction(InClass, InMember, GetOrCreateFunction(InClass, InMember, Name), nullptr);
 
 			break;
 		}
 
 	case ECSharpMixinMemberType::PropertyGet:
 		{
-			const auto Name = FName(*(MIXIN_PROPERTY_GETTER_PREFIX + InMember.GetMemberName()));
+			const auto MixinProperty = static_cast<const FCSharpMixinProperty*>(&InMember);
 
-			RegisterMemberFunction(InClass, InMember, GetOrCreateFunction(InClass, InMember, Name));
+			if (auto AccessorMethod = MixinProperty->MakeAccessorMethod(); AccessorMethod.IsValid())
+			{
+				const auto Name = FName(*(MIXIN_PROPERTY_GETTER_PREFIX + InMember.GetMemberName()));
+
+				RegisterMemberFunction(InClass, InMember, GetOrCreateFunction(InClass, InMember, Name),
+				                       MoveTemp(AccessorMethod));
+			}
 
 			break;
 		}
@@ -247,47 +307,38 @@ void FCSharpMixinFunctionRegistry::RegisterMember(UClass* InClass, const FCSharp
 }
 
 void FCSharpMixinFunctionRegistry::RegisterMemberFunction(UClass* InClass, const FCSharpMixinMember& InMember,
-                                                          UFunction* InFunction)
+                                                          UFunction* InFunction,
+                                                          TUniquePtr<FMethodReflection>&& InAccessorMethod)
 {
-	if (InFunction == nullptr || FindDescriptor(InFunction) != nullptr)
+	if (InFunction != nullptr && FindDescriptor(InFunction) == nullptr && RegisterExecFunction(InClass, InFunction))
 	{
-		return;
+		TUniquePtr<FCSharpMixinDescriptor> Descriptor;
+
+		if (InMember.GetType() == ECSharpMixinMemberType::Function)
+		{
+			if (const auto MixinFunction = static_cast<const FCSharpMixinFunction*>(&InMember);
+				MixinFunction->Method != nullptr)
+			{
+				Descriptor = MakeUnique<FCSharpMixinDescriptor>(MixinFunction->Method, InFunction, nullptr, false);
+			}
+		}
+		else if (InAccessorMethod.IsValid())
+		{
+			Descriptor = MakeUnique<FCSharpMixinDescriptor>(nullptr, InFunction, MoveTemp(InAccessorMethod), false);
+		}
+
+		if (Descriptor.IsValid())
+		{
+			AddDescriptor(InFunction, MoveTemp(Descriptor));
+		}
 	}
-
-	if (!RegisterExecFunction(InClass, InFunction))
-	{
-		return;
-	}
-
-	TUniquePtr<FCSharpMixinDescriptor> Descriptor;
-
-	if (InMember.GetType() == ECSharpMixinMemberType::Function)
-	{
-		const auto MixinFunction = static_cast<const FCSharpMixinFunction*>(&InMember);
-
-		Descriptor = MakeUnique<FCSharpMixinDescriptor>(MixinFunction->Method, InFunction, nullptr, false);
-	}
-	else
-	{
-		const auto MixinProperty = static_cast<const FCSharpMixinProperty*>(&InMember);
-
-		auto AccessorMethod = MixinProperty->MakeAccessorMethod();
-
-		Descriptor = MakeUnique<FCSharpMixinDescriptor>(nullptr, InFunction, MoveTemp(AccessorMethod), false);
-	}
-
-	AddDescriptor(InFunction, MoveTemp(Descriptor));
 }
 
-bool FCSharpMixinFunctionRegistry::RegisterExecFunction(UClass* InClass, UFunction* InFunction)
+bool FCSharpMixinFunctionRegistry::RegisterExecFunction(UClass* InClass, UFunction* InFunction) const
 {
-	if (InFunction == nullptr || InClass == nullptr)
-	{
-		return false;
-	}
-
-	if (InFunction->HasAnyFunctionFlags(FUNC_Native) &&
-		InFunction->GetNativeFunc() != &FCSharpMixinFunctionRegistry::exec)
+	if (InFunction == nullptr || InClass == nullptr || !OwnedFunctions.Contains(InFunction) ||
+		(InFunction->HasAnyFunctionFlags(FUNC_Native) &&
+			InFunction->GetNativeFunc() != &FCSharpMixinFunctionRegistry::exec))
 	{
 		return false;
 	}
@@ -299,13 +350,33 @@ bool FCSharpMixinFunctionRegistry::RegisterExecFunction(UClass* InClass, UFuncti
 	if (!InClass->NativeFunctionLookupTable.ContainsByPredicate(
 		[InFunction](const FNativeFunctionLookup& InNativeFunctionLookup)
 		{
-			return InNativeFunctionLookup.Name == InFunction->GetFName();
+			return InNativeFunctionLookup.Name == InFunction->GetFName() &&
+				InNativeFunctionLookup.Pointer == &FCSharpMixinFunctionRegistry::exec;
 		}))
 	{
+		InClass->NativeFunctionLookupTable.RemoveAll(
+			[InFunction](const FNativeFunctionLookup& InNativeFunctionLookup)
+			{
+				return InNativeFunctionLookup.Name == InFunction->GetFName();
+			});
+
 		InClass->AddNativeFunction(*InFunction->GetName(), &FCSharpMixinFunctionRegistry::exec);
 	}
 
 	return true;
+}
+
+void FCSharpMixinFunctionRegistry::UnregisterExecFunction(UClass* InClass, UFunction* InFunction)
+{
+	if (InClass != nullptr && InFunction != nullptr)
+	{
+		InClass->NativeFunctionLookupTable.RemoveAll(
+			[InFunction](const FNativeFunctionLookup& InNativeFunctionLookup)
+			{
+				return InNativeFunctionLookup.Name == InFunction->GetFName() &&
+					InNativeFunctionLookup.Pointer == &FCSharpMixinFunctionRegistry::exec;
+			});
+	}
 }
 
 void FCSharpMixinFunctionRegistry::RestoreFunctionName(UClass* InClass, UFunction* InFunction, const FName& InName)
@@ -320,14 +391,25 @@ void FCSharpMixinFunctionRegistry::RestoreFunctionName(UClass* InClass, UFunctio
 UFunction* FCSharpMixinFunctionRegistry::GetOrCreateFunction(UClass* InClass, const FCSharpMixinMember& InMember,
                                                              const FName& InName)
 {
-	auto Function = InClass->FindFunctionByName(InName, EIncludeSuperFlag::ExcludeSuper);
+	auto Function = InClass != nullptr
+		                ? InClass->FindFunctionByName(InName, EIncludeSuperFlag::ExcludeSuper)
+		                : nullptr;
 
-	if (Function == nullptr)
+	if (Function != nullptr)
+	{
+		if (Function->GetNativeFunc() == &FCSharpMixinFunctionRegistry::exec)
+		{
+			OwnedFunctions.Add(Function);
+		}
+	}
+	else
 	{
 		Function = InMember.MakeFunction(InName);
 
 		if (Function != nullptr)
 		{
+			OwnedFunctions.Add(Function);
+
 			if (const auto OwnerClass = Cast<UClass>(Function->GetOuter());
 				OwnerClass != nullptr && GUObjectArray.IsDisregardForGC(OwnerClass))
 			{

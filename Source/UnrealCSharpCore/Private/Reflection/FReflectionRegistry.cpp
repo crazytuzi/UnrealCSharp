@@ -994,6 +994,7 @@ bool FReflectionRegistry::IsInitialized() const
 	return bIsInitialized
 		&& GetUtilsClass() != nullptr
 		&& GetObjectClass() != nullptr
+		&& GetVoidClass() != nullptr
 		&& GetBooleanClass() != nullptr
 		&& GetSByteClass() != nullptr
 		&& GetInt16Class() != nullptr

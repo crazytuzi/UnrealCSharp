@@ -32,9 +32,9 @@ private:
 	static void GeneratorInternal(const FString& InPlatformName, bool bForceCompileInterop, bool bIsPrepared);
 
 #if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
-	static void ApplySingleThreadedReferenceCollection();
+	void ApplySingleThreadedReferenceCollection();
 
-	static void RevertSingleThreadedReferenceCollection();
+	void RevertSingleThreadedReferenceCollection();
 #endif
 
 private:
@@ -69,7 +69,7 @@ private:
 	TUniquePtr<FAutoConsoleCommand> SetActiveConsoleCommand;
 
 #if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
-	static TUniquePtr<TConsoleVariableScope<int32>> SingleThreadedReferenceCollectionScope;
+	TUniquePtr<TConsoleVariableScope<int32>> SingleThreadedReferenceCollectionScope;
 #endif
 
 	FEditorListener EditorListener;

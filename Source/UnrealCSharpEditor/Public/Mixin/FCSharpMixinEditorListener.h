@@ -5,6 +5,7 @@
 
 class UBlueprint;
 class UObject;
+class UK2Node_CSharpMember;
 
 class FCSharpMixinEditorListener
 {
@@ -44,6 +45,8 @@ private:
 	void RefreshAllNodes();
 
 	static void RefreshNodesInBlueprint(UBlueprint* InBlueprint);
+
+	static void ReconstructNode(UK2Node_CSharpMember* InNode);
 
 private:
 	FDelegateHandle OnCompileDelegateHandle;

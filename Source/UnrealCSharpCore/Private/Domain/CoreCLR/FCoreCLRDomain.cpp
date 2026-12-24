@@ -254,6 +254,10 @@ void FCoreCLRDomain::LoadAssembly(const TArray<FString>& InAssemblies)
 
 void FCoreCLRDomain::UnloadAssembly()
 {
+#if WITH_EDITOR
+	FDynamicGenerator::MarkOutdated();
+#endif
+
 	FReflectionRegistry::Get().Deinitialize();
 
 	if (AssemblyLoaderUnloadFn != nullptr)
@@ -284,8 +288,6 @@ void FCoreCLRDomain::UnloadAssembly()
 	SynchronizationContextTickFn = nullptr;
 
 	Assemblies.Empty();
-
-	FDynamicGenerator::Reset();
 }
 
 void FCoreCLRDomain::RegisterErrorWriter() const

@@ -14,6 +14,8 @@
 #if WITH_EDITOR
 bool FDynamicGenerator::bIsFullGenerator{};
 
+bool FDynamicGenerator::bIsOutdated{};
+
 FCriticalSection FDynamicGenerator::CriticalSection{};
 
 TSharedPtr<const TMap<FString, FString>, ESPMode::ThreadSafe> FDynamicGenerator::CodeAnalysisDynamicFilesMap{};
@@ -25,16 +27,23 @@ void FDynamicGenerator::Generator()
 	bIsFullGenerator = true;
 #endif
 
+	bool bSucceeded{};
+
 	ON_SCOPE_EXIT
 	{
 		FDynamicGeneratorCore::Reset();
 
 #if WITH_EDITOR
 		bIsFullGenerator = false;
+
+		if (bSucceeded)
+		{
+			bIsOutdated = false;
+		}
 #endif
 	};
 
-	FScriptDomainScope([]()
+	FScriptDomainScope([&bSucceeded]()
 	{
 		FDynamicEnumGenerator::Generator();
 
@@ -45,9 +54,14 @@ void FDynamicGenerator::Generator()
 		FDynamicClassGenerator::Generator();
 
 		FDynamicGeneratorCore::Generator();
+
+		bSucceeded = true;
 	});
 
-	FUnrealCSharpCoreModuleDelegates::OnEndDynamicGenerator.Broadcast();
+	if (bSucceeded)
+	{
+		FUnrealCSharpCoreModuleDelegates::OnEndDynamicGenerator.Broadcast();
+	}
 }
 
 void FDynamicGenerator::Reset()
@@ -178,7 +192,9 @@ void FDynamicGenerator::Generator(const TArray<FFileChangeData>& InFileChangeDat
 	{
 		FDynamicGeneratorCore::BeginCodeAnalysisGenerator();
 
-		FScriptDomainScope([ChangedFiles]()
+		bool bSucceeded{};
+
+		FScriptDomainScope([&ChangedFiles, &bSucceeded]()
 		{
 			for (const auto& File : ChangedFiles)
 			{
@@ -207,7 +223,16 @@ void FDynamicGenerator::Generator(const TArray<FFileChangeData>& InFileChangeDat
 				default: ;
 				}
 			}
+
+			bSucceeded = true;
 		});
+
+#if WITH_EDITOR
+		if (bSucceeded)
+		{
+			bIsOutdated = false;
+		}
+#endif
 
 		FDynamicGeneratorCore::EndCodeAnalysisGenerator();
 	}
@@ -234,6 +259,16 @@ void FDynamicGenerator::OnPrePIEEnded(const bool bIsSimulating)
 bool FDynamicGenerator::IsFullGenerator()
 {
 	return bIsFullGenerator;
+}
+
+bool FDynamicGenerator::IsOutdated()
+{
+	return bIsOutdated;
+}
+
+void FDynamicGenerator::MarkOutdated()
+{
+	bIsOutdated = true;
 }
 
 EDynamicType FDynamicGenerator::GetDynamicType(const FString& InFile, FClassReflection*& OutClass)

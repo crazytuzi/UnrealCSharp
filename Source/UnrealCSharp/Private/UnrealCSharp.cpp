@@ -60,7 +60,7 @@ void FUnrealCSharpModule::ShutdownModule()
 void FUnrealCSharpModule::OnUnrealCSharpCoreModuleActive()
 {
 #if WITH_EDITOR
-	if (IsRunningGame())
+	if (IsRunningGame() || FDynamicGenerator::IsOutdated())
 	{
 		FDynamicGenerator::Generator();
 	}

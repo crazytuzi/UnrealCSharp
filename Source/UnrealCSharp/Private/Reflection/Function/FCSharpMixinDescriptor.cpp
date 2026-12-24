@@ -275,6 +275,8 @@ bool FCSharpMixinDescriptor::CallCSharp(UObject* InContext, FFrame& InStack, RES
 
 		FOutParmRec* NewOutParams{};
 
+		TArray<FProperty*> InitializedParamProperties;
+
 		if (InStack.Node != InStack.CurrentNativeFunction)
 		{
 			Params = BufferAllocator.IsValid() ? BufferAllocator->Malloc() : nullptr;
@@ -288,6 +290,8 @@ bool FCSharpMixinDescriptor::CallCSharp(UObject* InContext, FFrame& InStack, RES
 				     Property = static_cast<FProperty*>(Property->Next))
 				{
 					Property->InitializeValue_InContainer(Params);
+
+					InitializedParamProperties.Add(Property);
 
 					InStack.MostRecentPropertyAddress = nullptr;
 
@@ -377,7 +381,7 @@ bool FCSharpMixinDescriptor::CallCSharp(UObject* InContext, FFrame& InStack, RES
 			     DestructorLink != nullptr;
 			     DestructorLink = DestructorLink->DestructorLinkNext)
 			{
-				if (!DestructorLink->HasAnyPropertyFlags(CPF_OutParm))
+				if (InitializedParamProperties.Contains(DestructorLink))
 				{
 					DestructorLink->DestroyValue_InContainer(Params);
 				}

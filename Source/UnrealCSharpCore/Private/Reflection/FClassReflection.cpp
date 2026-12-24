@@ -156,7 +156,7 @@ void FClassReflection::ParseDescriptor(const FManagedReader& InManagedReader, IM
 
 	bIsEnum = InManagedReader.ManagedHandle2Bool(InParams[7]);
 
-	if (bIsClass || bIsEnum)
+	if (bIsClass || bIsEnum || IManagedHandleIsValid(InParams[10]) || IManagedHandleIsValid(InParams[12]))
 	{
 		for (auto GenericArgumentIndex = 0; GenericArgumentIndex < InManagedReader.ManagedHandle2Int32(InParams[8]);
 		     ++GenericArgumentIndex)
@@ -301,7 +301,7 @@ void FClassReflection::ParseFields(const FManagedReader& InManagedReader, IManag
 
 void FClassReflection::ParseMethods(const FManagedReader& InManagedReader, IManagedHandle* InParams)
 {
-	if (!bIsClass)
+	if (!IManagedHandleIsValid(InParams[1]))
 	{
 		return;
 	}

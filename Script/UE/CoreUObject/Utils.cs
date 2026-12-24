@@ -152,7 +152,7 @@ namespace Script.CoreUObject
 
             OutIsEnum = InType.IsEnum;
 
-            if (OutIsClass || OutIsEnum)
+            if (InType.IsClass || InType.IsInterface || OutIsEnum)
             {
                 OutGenericArguments = InType.GenericTypeArguments;
 
@@ -433,7 +433,7 @@ namespace Script.CoreUObject
             out int[] OutMethodAttributeValueCounts, out string[] OutMethodAttributeValues
         )
         {
-            if (InType.IsClass)
+            if (InType.IsClass || InType.IsInterface)
             {
                 var UClassAttributeNamespace = typeof(UClassAttribute).Namespace;
 

@@ -42,10 +42,6 @@
 
 #define LOCTEXT_NAMESPACE "FUnrealCSharpEditorModule"
 
-#if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
-TUniquePtr<TConsoleVariableScope<int32>> FUnrealCSharpEditorModule::SingleThreadedReferenceCollectionScope;
-#endif
-
 void FUnrealCSharpEditorModule::StartupModule()
 {
 	// This code will execute after your module is loaded into memory; the exact timing is specified in the .uplugin file per-module
@@ -339,6 +335,10 @@ void FUnrealCSharpEditorModule::OnEnginePreExit()
 
 		DynamicDataSource.Reset();
 	}
+
+#if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
+	RevertSingleThreadedReferenceCollection();
+#endif
 }
 
 void FUnrealCSharpEditorModule::OnEditorRefreshGameplayTagTree()
@@ -452,20 +452,16 @@ void FUnrealCSharpEditorModule::GeneratorInternal(const FString& InPlatformName,
 #if UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION
 void FUnrealCSharpEditorModule::ApplySingleThreadedReferenceCollection()
 {
-#if DO_GUARD_SLOW
 	if (!SingleThreadedReferenceCollectionScope.IsValid())
 	{
 		SingleThreadedReferenceCollectionScope = MakeUnique<TConsoleVariableScope<int32>>(
 			TEXT("ref.AllowParallelCollection"), 0);
 	}
-#endif
 }
 
 void FUnrealCSharpEditorModule::RevertSingleThreadedReferenceCollection()
 {
-#if DO_GUARD_SLOW
 	SingleThreadedReferenceCollectionScope.Reset();
-#endif
 }
 #endif
 

@@ -8,6 +8,7 @@ struct FFrame;
 class UFunction;
 class UClass;
 class FCSharpMixinMember;
+class FMethodReflection;
 
 class FCSharpMixinFunctionRegistry
 {
@@ -42,18 +43,23 @@ private:
 
 	void RegisterMember(UClass* InClass, const FCSharpMixinMember& InMember);
 
-	void RegisterMemberFunction(UClass* InClass, const FCSharpMixinMember& InMember, UFunction* InFunction);
+	void RegisterMemberFunction(UClass* InClass, const FCSharpMixinMember& InMember, UFunction* InFunction,
+	                            TUniquePtr<FMethodReflection>&& InAccessorMethod);
 
-	static bool RegisterExecFunction(UClass* InClass, UFunction* InFunction);
+	bool RegisterExecFunction(UClass* InClass, UFunction* InFunction) const;
+
+	static void UnregisterExecFunction(UClass* InClass, UFunction* InFunction);
 
 	static void RestoreFunctionName(UClass* InClass, UFunction* InFunction, const FName& InName);
 
-	static UFunction* GetOrCreateFunction(UClass* InClass, const FCSharpMixinMember& InMember, const FName& InName);
+	UFunction* GetOrCreateFunction(UClass* InClass, const FCSharpMixinMember& InMember, const FName& InName);
 
 private:
 	static FCSharpMixinFunctionRegistry Registry;
 
 	TMap<TWeakObjectPtr<UFunction>, TUniquePtr<FCSharpMixinDescriptor>> MixinDescriptors;
+
+	TSet<TWeakObjectPtr<UFunction>> OwnedFunctions;
 
 	FDelegateHandle OnEndGeneratorDelegateHandle;
 

@@ -21,13 +21,13 @@ void UCSharpMixinDelegate::ProcessEvent(UFunction* Function, void* Parms)
 				LayoutHash != 0 && Descriptor->GetFunctionLayoutHash() == LayoutHash)
 			{
 				Descriptor->CallCSharp(FoundTarget, Parms);
+
+				return;
 			}
 		}
 	}
-	else
-	{
-		Super::ProcessEvent(Function, Parms);
-	}
+
+	Super::ProcessEvent(Function, Parms);
 }
 
 FName UCSharpMixinDelegate::GetInvokeFunctionName()

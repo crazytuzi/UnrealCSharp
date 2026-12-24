@@ -276,36 +276,42 @@ void FCSharpMixinEditorListener::RefreshAllNodes()
 	{
 		TSet<UBlueprint*> Blueprints;
 
-		TUniquePtr<FScopedTransaction> ScopedTransaction;
+		FScopedTransaction ScopedTransaction(LOCTEXT("RefreshMixinNodes", "Refresh C# Mixin Nodes"));
 
 		for (TObjectIterator<UK2Node_CSharpMember> Iterator; Iterator; ++Iterator)
 		{
 			if (const auto Node = *Iterator; IsValid(Node) && !Node->IsTemplate() && Node->GetGraph() != nullptr)
 			{
 				if (const auto Blueprint = FBlueprintEditorUtils::FindBlueprintForNode(Node);
-					Blueprint != nullptr && !Blueprint->bBeingCompiled && Node->RefreshNodeInfo())
+					Blueprint != nullptr && !Blueprint->bBeingCompiled)
 				{
-					if (!ScopedTransaction.IsValid())
-					{
-						ScopedTransaction = MakeUnique<FScopedTransaction>(
-							LOCTEXT("RefreshMixinNodes", "Refresh C# Mixin Nodes"));
-					}
+					Node->Modify(false);
 
 					if (!Blueprints.Contains(Blueprint))
 					{
-						Blueprint->Modify();
+						Blueprint->Modify(false);
 					}
 
-					Node->ReconstructNode();
+					if (Node->RefreshNodeInfo())
+					{
+						ReconstructNode(Node);
 
-					Blueprints.Add(Blueprint);
+						Blueprints.Add(Blueprint);
+					}
 				}
 			}
 		}
 
-		for (const auto Blueprint : Blueprints)
+		if (!Blueprints.IsEmpty())
 		{
-			FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+			for (const auto Blueprint : Blueprints)
+			{
+				FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+			}
+		}
+		else
+		{
+			ScopedTransaction.Cancel();
 		}
 	}
 }
@@ -320,9 +326,22 @@ void FCSharpMixinEditorListener::RefreshNodesInBlueprint(UBlueprint* InBlueprint
 	{
 		if (IsValid(Node) && !Node->IsTemplate() && Node->GetGraph() != nullptr && Node->RefreshNodeInfo())
 		{
-			Node->ReconstructNode();
+			ReconstructNode(Node);
 		}
 	}
+}
+
+void FCSharpMixinEditorListener::ReconstructNode(UK2Node_CSharpMember* InNode)
+{
+	const auto bDisableOrphanPinSaving = InNode->bDisableOrphanPinSaving;
+
+	InNode->bDisableOrphanPinSaving = true;
+
+	InNode->ReconstructNode();
+
+	InNode->bDisableOrphanPinSaving = bDisableOrphanPinSaving;
+
+	InNode->ClearCompilerMessage();
 }
 
 #undef LOCTEXT_NAMESPACE

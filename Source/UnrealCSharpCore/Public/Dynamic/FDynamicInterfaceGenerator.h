@@ -20,6 +20,8 @@ public:
 	static FString GetNameSpace(const UClass* InClass);
 
 private:
+	static FClassReflection* GetDynamicInterfaceParent(const FClassReflection* InInterface);
+
 	static void BeginGenerator(UClass* InClass, UClass* InParentClass);
 
 	static void ProcessGenerator(FClassReflection* InClassReflection, UClass* InClass);
@@ -36,10 +38,6 @@ private:
 	static UClass* GeneratorInterface(UPackage* InOuter, const FString& InNameSpace,
 	                                  const FString& InName, UClass* InParentClass,
 	                                  const TFunction<void(UClass*)>& InProcessGenerator);
-
-#if WITH_EDITOR
-	static void ReInstance(UClass* InClass);
-#endif
 
 	static void GeneratorFunction(const FClassReflection* InClassReflection, UClass* InClass);
 

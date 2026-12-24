@@ -92,8 +92,9 @@ bool UK2Node_CSharpMember::HasExternalDependencies(TArray<UStruct*>* OptionalOut
 {
 	auto bFound = false;
 
-	if (const auto Blueprint = FBlueprintEditorUtils::FindBlueprintForNode(this);
-		OwnerClass != nullptr && OwnerClass->ClassGeneratedBy != Blueprint)
+	const auto Blueprint = FBlueprintEditorUtils::FindBlueprintForNode(this);
+
+	if (OwnerClass != nullptr && OwnerClass->ClassGeneratedBy != Blueprint)
 	{
 		bFound = true;
 
@@ -105,8 +106,15 @@ bool UK2Node_CSharpMember::HasExternalDependencies(TArray<UStruct*>* OptionalOut
 
 	for (const auto& PinInfo : PinInfos)
 	{
-		if (const auto Struct = Cast<UStruct>(PinInfo.Type.PinSubCategoryObject.Get()))
+		if (const auto Struct = Cast<UStruct>(PinInfo.Type.PinSubCategoryObject.Get());
+			Struct != nullptr && !Struct->IsNative())
 		{
+			if (const auto PinClass = Cast<UClass>(Struct);
+				PinClass != nullptr && PinClass->ClassGeneratedBy == Blueprint)
+			{
+				continue;
+			}
+
 			bFound = true;
 
 			if (OptionalOutput != nullptr)
@@ -245,7 +253,16 @@ void UK2Node_CSharpMember::GetMenuActions(FBlueprintActionDatabaseRegistrar& Act
 					                                                  [this, Class, FoundOwnerClass, &ActionRegistrar](
 						                                                  const FCSharpMixinMember& InMember)
 					                                                  {
-						                                                  if (IsMemberTypeSupported(InMember.GetType()))
+						                                                  TArray<FCSharpMixinPinInfo> OutPinInfos;
+
+						                                                  uint32 OutFunctionHash{};
+
+						                                                  bool OutIsPure{};
+
+						                                                  if (IsMemberTypeSupported(InMember.GetType())
+							                                                  &&
+							                                                  MakeSignature(InMember, OutPinInfos,
+								                                                  OutFunctionHash, OutIsPure))
 						                                                  {
 							                                                  const auto NodeInfo = MakeNodeInfo(
 								                                                  InMember);
@@ -409,14 +426,12 @@ bool UK2Node_CSharpMember::RefreshNodeInfo()
 
 		uint32 OutFunctionHash{};
 
-		auto OutIsPure = false;
+		bool OutIsPure{};
 
 		if (MakeSignature(*Member, OutPinInfos, OutFunctionHash, OutIsPure))
 		{
-			bIsIRefresh = OutFunctionHash != static_cast<uint32>(FunctionHash) || OutPinInfos != PinInfos ||
-				OutIsPure != bIsPure || MemberParamCount != ParamCount;
-
-			if (bIsIRefresh)
+			if (OutFunctionHash != static_cast<uint32>(FunctionHash) ||
+				OutPinInfos != PinInfos || OutIsPure != bIsPure || MemberParamCount != ParamCount)
 			{
 				PinInfos = MoveTemp(OutPinInfos);
 
@@ -425,13 +440,26 @@ bool UK2Node_CSharpMember::RefreshNodeInfo()
 				bIsPure = OutIsPure;
 
 				ParamCount = MemberParamCount;
+
+				bIsIRefresh = true;
 			}
 
-			DisplayName = FCSharpMixinEditorLibrary::GetMemberDisplayName(*Member);
+			const auto NewDisplayName = FCSharpMixinEditorLibrary::GetMemberDisplayName(*Member);
 
-			Category = FCSharpMixinEditorLibrary::GetMemberCategory(*Member);
+			const auto NewCategory = FCSharpMixinEditorLibrary::GetMemberCategory(*Member);
 
-			ToolTip = FCSharpMixinEditorLibrary::GetMemberTooltip(*Member);
+			const auto NewToolTip = FCSharpMixinEditorLibrary::GetMemberTooltip(*Member);
+
+			if (NewDisplayName != DisplayName || NewCategory != Category || NewToolTip != ToolTip)
+			{
+				DisplayName = NewDisplayName;
+
+				Category = NewCategory;
+
+				ToolTip = NewToolTip;
+
+				bIsIRefresh = true;
+			}
 		}
 	}
 

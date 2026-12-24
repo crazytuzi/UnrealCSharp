@@ -6,9 +6,6 @@
 #include "Reflection/FReflectionRegistry.h"
 #if WITH_EDITOR
 #include "BlueprintActionDatabase.h"
-#include "Kismet2/KismetEditorUtilities.h"
-#include "Kismet2/BlueprintEditorUtils.h"
-#include "Dynamic/FDynamicBlueprintExtensionScope.h"
 #endif
 #include "UEVersion.h"
 
@@ -43,18 +40,21 @@ void FDynamicInterfaceGenerator::Generator()
 				                                 Generator(FReflectionRegistry::Get().GetClass(NameSpace, ClassName));
 			                                 });
 
-		                                 if (const auto Parent = InClassReflection->GetParent())
+		                                 if (const auto ParentInterface =
+			                                 GetDynamicInterfaceParent(InClassReflection))
 		                                 {
-			                                 if (Parent->HasAttribute(
-				                                 FReflectionRegistry::Get().GetUInterfaceAttributeClass()))
+			                                 if (const auto ParentUInterface =
+				                                 FDynamicGeneratorCore::IInterfaceToUInterface(ParentInterface))
 			                                 {
 				                                 Node.Dependency(FDynamicDependencyGraph::FDependency{
-					                                 Parent->GetName(), false
+					                                 ParentUInterface->GetName(), false
 				                                 });
 			                                 }
 		                                 }
 
-		                                 FDynamicGeneratorCore::GeneratorFunction(InClassReflection, Node);
+		                                 FDynamicGeneratorCore::GeneratorFunction(
+			                                 FDynamicGeneratorCore::UInterfaceToIInterface(InClassReflection),
+			                                 Node);
 
 		                                 FDynamicGeneratorCore::AddNode(Node);
 	                                 });
@@ -82,14 +82,25 @@ void FDynamicInterfaceGenerator::Reset()
 #if WITH_EDITOR
 void FDynamicInterfaceGenerator::CodeAnalysisGenerator()
 {
+	const auto IInterfacePrefix =
+		FUnrealCSharpFunctionLibrary::GetFullInterface(UInterface::StaticClass()).Left(1);
+
+	const auto UInterfacePrefix = INTERFACE_PREFIX;
+
 	FDynamicGeneratorCore::CodeAnalysisGenerator(DYNAMIC_INTERFACE,
-	                                             [](const FString& InNameSpace, const FString& InName)
+	                                             [&](const FString& InNameSpace, const FString& InName)
 	                                             {
-		                                             if (!DynamicInterfaceMap.Contains(InName))
+		                                             const auto Suffix = InName.RightChop(IInterfacePrefix.Len());
+
+		                                             const auto UInterfaceName = InName.StartsWith(IInterfacePrefix)
+				                                             ? FString::Printf(TEXT("%s%s"), UInterfacePrefix, *Suffix)
+				                                             : InName;
+
+		                                             if (!DynamicInterfaceMap.Contains(UInterfaceName))
 		                                             {
 			                                             GeneratorInterface(FDynamicGeneratorCore::GetOuter(),
 			                                                                InNameSpace,
-			                                                                InName,
+			                                                                UInterfaceName,
 			                                                                UInterface::StaticClass());
 		                                             }
 	                                             });
@@ -116,46 +127,53 @@ void FDynamicInterfaceGenerator::Generator(FClassReflection* InClassReflection)
 
 	UClass* ParentClass{};
 
-	if (const auto Parent = InClassReflection->GetParent())
+	if (const auto ParentInterface = GetDynamicInterfaceParent(InClassReflection))
 	{
-		ParentClass = LoadClass<UInterface>(nullptr, *Parent->GetPathName());
+		ParentClass = LoadClass<UInterface>(nullptr, *ParentInterface->GetPathName());
+	}
+
+	if (ParentClass == nullptr)
+	{
+		if (const auto Parent = InClassReflection->GetParent())
+		{
+			ParentClass = LoadClass<UInterface>(nullptr, *Parent->GetPathName());
+		}
 	}
 
 #if WITH_EDITOR
-	const UClass* OldClass{};
-#endif
-
-	UClass* Class{};
+	UClass* OldClass{};
 
 	if (DynamicInterfaceMap.Contains(ClassName))
 	{
-		Class = DynamicInterfaceMap[ClassName];
+		OldClass = DynamicInterfaceMap[ClassName];
 
-		Class->PurgeClass(true);
+		DynamicInterfaceMap.Remove(ClassName);
 
-		GeneratorInterface(ClassNamespace, ClassName, Class, ParentClass,
-		                   [InClassReflection](UClass* InInterface)
-		                   {
-			                   ProcessGenerator(InClassReflection, InInterface);
-		                   });
+		DynamicInterfaceSet.Remove(OldClass);
 
-#if WITH_EDITOR
-		OldClass = Class;
+		NamespaceMap.Remove(OldClass);
+
+		OldClass->Rename(
+			*MakeUniqueObjectName(
+				OldClass->GetOuter(),
+				OldClass->GetClass(),
+				*FDynamicGeneratorCore::DynamicReInstanceBaseName())
+			.ToString(),
+			nullptr,
+			REN_DontCreateRedirectors);
+	}
 #endif
-	}
-	else
-	{
-		Class = GeneratorInterface(Outer, ClassNamespace, ClassName, ParentClass,
-		                           [InClassReflection](UClass* InInterface)
-		                           {
-			                           ProcessGenerator(InClassReflection, InInterface);
-		                           });
-	}
+
+	GeneratorInterface(Outer, ClassNamespace, ClassName, ParentClass,
+	                   [InClassReflection](UClass* InInterface)
+	                   {
+		                   ProcessGenerator(InClassReflection, InInterface);
+	                   });
 
 #if WITH_EDITOR
 	if (OldClass != nullptr)
 	{
-		ReInstance(Class);
+		OldClass->RemoveFromRoot();
 	}
 #endif
 
@@ -172,6 +190,25 @@ FString FDynamicInterfaceGenerator::GetNameSpace(const UClass* InClass)
 	const auto FoundNameSpace = NamespaceMap.Find(InClass);
 
 	return FoundNameSpace != nullptr ? *FoundNameSpace : FString{};
+}
+
+FClassReflection* FDynamicInterfaceGenerator::GetDynamicInterfaceParent(const FClassReflection* InInterface)
+{
+	if (const auto IInterfaceReflection = FDynamicGeneratorCore::UInterfaceToIInterface(InInterface))
+	{
+		const auto UInterfaceReflection = FReflectionRegistry::Get().GetClass(UInterface::StaticClass());
+
+		for (const auto Interface : IInterfaceReflection->GetInterfaces())
+		{
+			if (Interface != nullptr && Interface != UInterfaceReflection &&
+				Interface->HasAttribute(FReflectionRegistry::Get().GetUInterfaceAttributeClass()))
+			{
+				return Interface;
+			}
+		}
+	}
+
+	return nullptr;
 }
 
 void FDynamicInterfaceGenerator::BeginGenerator(UClass* InClass, UClass* InParentClass)
@@ -292,51 +329,6 @@ UClass* FDynamicInterfaceGenerator::GeneratorInterface(UPackage* InOuter, const 
 
 	return Class;
 }
-
-#if WITH_EDITOR
-void FDynamicInterfaceGenerator::ReInstance(UClass* InClass)
-{
-	TArray<UBlueprintGeneratedClass*> BlueprintGeneratedClasses;
-
-	FDynamicGeneratorCore::IteratorObject<UBlueprintGeneratedClass>(
-		[InClass](const TObjectIterator<UBlueprintGeneratedClass>& InBlueprintGeneratedClass)
-		{
-			if (InBlueprintGeneratedClass->IsNative())
-			{
-				return false;
-			}
-
-			return InBlueprintGeneratedClass->ImplementsInterface(InClass);
-		},
-		[&BlueprintGeneratedClasses](const TObjectIterator<UBlueprintGeneratedClass>& InBlueprintGeneratedClass)
-		{
-			if (!FUnrealCSharpFunctionLibrary::IsSpecialClass(*InBlueprintGeneratedClass))
-			{
-				BlueprintGeneratedClasses.AddUnique(*InBlueprintGeneratedClass);
-			}
-		});
-
-
-	for (const auto BlueprintGeneratedClass : BlueprintGeneratedClasses)
-	{
-		if (const auto Blueprint = Cast<UBlueprint>(BlueprintGeneratedClass->ClassGeneratedBy))
-		{
-			FDynamicBlueprintExtensionScope DynamicBlueprintExtensionScope(Blueprint);
-
-			Blueprint->Modify();
-
-			FBlueprintEditorUtils::RefreshAllNodes(Blueprint);
-
-			FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-
-			constexpr auto BlueprintCompileOptions = EBlueprintCompileOptions::SkipGarbageCollection |
-				EBlueprintCompileOptions::SkipSave;
-
-			FKismetEditorUtilities::CompileBlueprint(Blueprint, BlueprintCompileOptions);
-		}
-	}
-}
-#endif
 
 void FDynamicInterfaceGenerator::GeneratorFunction(const FClassReflection* InClassReflection, UClass* InClass)
 {

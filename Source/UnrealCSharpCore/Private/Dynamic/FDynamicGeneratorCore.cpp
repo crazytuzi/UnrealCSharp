@@ -84,6 +84,8 @@ void FDynamicGeneratorCore::Generator()
 
 void FDynamicGeneratorCore::Reset()
 {
+	PendingAccessors.Empty();
+
 	FDynamicDependencyGraph::Get().Reset();
 }
 

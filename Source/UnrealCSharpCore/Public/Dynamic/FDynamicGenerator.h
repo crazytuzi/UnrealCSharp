@@ -44,6 +44,10 @@ public:
 
 	static bool IsFullGenerator();
 
+	static bool IsOutdated();
+
+	static void MarkOutdated();
+
 	static EDynamicType GetDynamicType(const FString& InFile, FClassReflection*& OutClass);
 
 private:
@@ -54,6 +58,8 @@ private:
 	static TSharedPtr<const TMap<FString, FString>, ESPMode::ThreadSafe> GetCodeAnalysisDynamicFilesMap();
 
 	static bool bIsFullGenerator;
+
+	static bool bIsOutdated;
 
 	static FCriticalSection CriticalSection;
 
