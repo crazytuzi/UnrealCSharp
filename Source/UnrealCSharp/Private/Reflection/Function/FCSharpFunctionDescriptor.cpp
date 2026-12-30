@@ -45,6 +45,8 @@ bool FCSharpFunctionDescriptor::CallCSharp(UObject* InContext, FFrame& InStack, 
 
 		FOutParmRec* NewOutParams{};
 
+		TArray<FProperty*> InitializedParamProperties;
+
 		if (InStack.Node != InStack.CurrentNativeFunction)
 		{
 			Params = BufferAllocator.IsValid() ? BufferAllocator->Malloc() : nullptr;
@@ -58,6 +60,8 @@ bool FCSharpFunctionDescriptor::CallCSharp(UObject* InContext, FFrame& InStack, 
 				     Property = static_cast<FProperty*>(Property->Next))
 				{
 					Property->InitializeValue_InContainer(Params);
+
+					InitializedParamProperties.Add(Property);
 
 					InStack.MostRecentPropertyAddress = nullptr;
 
@@ -141,13 +145,12 @@ bool FCSharpFunctionDescriptor::CallCSharp(UObject* InContext, FFrame& InStack, 
 
 		if (Params != nullptr && Params != InStack.Locals)
 		{
-			for (auto DestructorLink = FoundFunction->DestructorLink;
-			     DestructorLink != nullptr;
-			     DestructorLink = DestructorLink->DestructorLinkNext)
+			for (auto Index = InitializedParamProperties.Num() - 1; Index >= 0; --Index)
 			{
-				if (!DestructorLink->HasAnyPropertyFlags(CPF_OutParm))
+				if (const auto Property = InitializedParamProperties[Index];
+					!Property->HasAnyPropertyFlags(CPF_IsPlainOldData | CPF_NoDestructor))
 				{
-					DestructorLink->DestroyValue_InContainer(Params);
+					Property->DestroyValue_InContainer(Params);
 				}
 			}
 

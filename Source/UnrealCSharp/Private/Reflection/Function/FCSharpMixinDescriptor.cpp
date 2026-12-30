@@ -61,7 +61,9 @@ void FCSharpMixinDescriptor::CallCSharp(UObject* InTarget, FFrame& InStack)
 
 		OutParmRecs.Reserve(PropertyDescriptors.Num());
 
-		TArray<FProperty*> InitializedOutProperties;
+		TArray<FProperty*> InitializedParamProperties;
+
+		InitializedParamProperties.Reserve(PropertyDescriptors.Num());
 
 		FOutParmRec* OutParams{};
 
@@ -105,6 +107,8 @@ void FCSharpMixinDescriptor::CallCSharp(UObject* InTarget, FFrame& InStack)
 			if (!bIsOutParam && ParamAddress != nullptr)
 			{
 				Property->InitializeValue(ParamAddress);
+
+				InitializedParamProperties.Add(Property);
 			}
 
 			if (bHasArgument)
@@ -125,7 +129,7 @@ void FCSharpMixinDescriptor::CallCSharp(UObject* InTarget, FFrame& InStack)
 				{
 					Property->InitializeValue(ParamAddress);
 
-					InitializedOutProperties.Add(Property);
+					InitializedParamProperties.Add(Property);
 				}
 
 				auto& OutParmRec = OutParmRecs.AddDefaulted_GetRef();
@@ -214,22 +218,13 @@ void FCSharpMixinDescriptor::CallCSharp(UObject* InTarget, FFrame& InStack)
 
 		if (Params != nullptr)
 		{
-			for (auto DestructorLink = FoundFunction->DestructorLink;
-			     DestructorLink != nullptr;
-			     DestructorLink = DestructorLink->DestructorLinkNext)
+			for (auto Index = InitializedParamProperties.Num() - 1; Index >= 0; --Index)
 			{
-				if (DestructorLink->HasAnyPropertyFlags(CPF_ReturnParm))
+				if (const auto Property = InitializedParamProperties[Index];
+					!Property->HasAnyPropertyFlags(CPF_IsPlainOldData | CPF_NoDestructor))
 				{
-					continue;
+					Property->DestroyValue_InContainer(Params);
 				}
-
-				if (DestructorLink->HasAnyPropertyFlags(CPF_OutParm) &&
-					!InitializedOutProperties.Contains(DestructorLink))
-				{
-					continue;
-				}
-
-				DestructorLink->DestroyValue_InContainer(Params);
 			}
 
 			BufferAllocator->Free(Params);
@@ -377,13 +372,12 @@ bool FCSharpMixinDescriptor::CallCSharp(UObject* InContext, FFrame& InStack, RES
 
 		if (Params != nullptr && Params != InStack.Locals)
 		{
-			for (auto DestructorLink = FoundFunction->DestructorLink;
-			     DestructorLink != nullptr;
-			     DestructorLink = DestructorLink->DestructorLinkNext)
+			for (auto Index = InitializedParamProperties.Num() - 1; Index >= 0; --Index)
 			{
-				if (InitializedParamProperties.Contains(DestructorLink))
+				if (const auto Property = InitializedParamProperties[Index];
+					!Property->HasAnyPropertyFlags(CPF_IsPlainOldData | CPF_NoDestructor))
 				{
-					DestructorLink->DestroyValue_InContainer(Params);
+					Property->DestroyValue_InContainer(Params);
 				}
 			}
 
